@@ -1,0 +1,26 @@
+# Artefactos de compilación Rust / Cargo
+/target/
+**/*.rs.bk
+*.pdb
+
+# Secretos y configuración local sensible
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# Datos locales, telemetría y artefactos de benchmarks
+*.jsonl
+bench-out/
+.brisa/
+*.log
+
+# Temporales de editores y sistema operativo
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
