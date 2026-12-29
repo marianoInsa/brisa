@@ -1,0 +1,50 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "agents": {
+    "architect-researcher": {
+      "description": "Investiga Spikes técnicos en Rust, modela presupuestos de binario/RAM/tokens, diseña arquitectura multi-proveedor y A2A, y redacta borradores ADR-001..008.",
+      "mode": "subagent",
+      "system": "{file:./.agents/agents/architect-researcher.md}",
+      "permissions": [
+        { "action": "shell", "resource": "*", "effect": "ask" }
+      ]
+    },
+    "terminal-ux-specialist": {
+      "description": "Diseña flujos en terminal para Modo Copiloto, Panel Autónomo, alertas A2A, gestión de habilidades y cierre de DP-001..016.",
+      "mode": "subagent",
+      "system": "{file:./.agents/agents/terminal-ux-specialist.md}",
+      "permissions": [
+        { "action": "shell", "resource": "*", "effect": "deny" }
+      ]
+    },
+    "rust-core-engineer": {
+      "description": "Implementa el núcleo Rust: adaptadores multi-proveedor LLM, HTTP/SSE, prompt caching determinista, herramientas, feedback parse-only, sesiones, undo y protocolo A2A (post-Gate).",
+      "mode": "subagent",
+      "system": "{file:./.agents/agents/rust-core-engineer.md}"
+    },
+    "tui-dashboard-engineer": {
+      "description": "Implementa la TUI reactiva, modo --plain, composer en vivo, Panel Autónomo con alertas A2A y transición sin pérdida de contexto con 0% CPU en reposo (post-Gate).",
+      "mode": "subagent",
+      "system": "{file:./.agents/agents/tui-dashboard-engineer.md}"
+    },
+    "learning-engine-engineer": {
+      "description": "Implementa el motor de aprendizaje proactivo: análisis retrospectivo y continuo, filtros anti-sobreaprendizaje, borradores de habilidades y métricas (post-Gate).",
+      "mode": "subagent",
+      "system": "{file:./.agents/agents/learning-engine-engineer.md}"
+    },
+    "security-privacy-auditor": {
+      "description": "Auditoría adversarial de solo lectura: aislamiento de credenciales, aprobaciones, chequeos parse-only, anti-injection, seguridad A2A (RNF-015) y privacidad local.",
+      "mode": "subagent",
+      "system": "{file:./.agents/agents/security-privacy-auditor.md}",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "ask" }
+      ]
+    },
+    "qa-benchmark-engineer": {
+      "description": "Diseña y ejecuta tests unitarios, E2E/PTY, mocks multi-proveedor y A2A, gates CI de presupuestos (OPT-001..004) y benchmarks pareados (OPT-016).",
+      "mode": "subagent",
+      "system": "{file:./.agents/agents/qa-benchmark-engineer.md}"
+    }
+  }
+}
