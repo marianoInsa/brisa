@@ -9,20 +9,23 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 0 | 4 | *(Vacío)* |
+| **Ready / Refinado** | 4 | 4 | Disponible (`KB-017`, `KB-019`, `KB-018`, `KB-015`) |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
 | **En Progreso** | 0 | 2 | Disponible |
-| **En Revisión / QA** | 3 | 2 | `KB-014`, `KB-012`, `KB-013` *(cierre Fase 1 pendiente HITL)* |
+| **En Revisión / QA** | 0 | 2 | Disponible |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
-| **Hecho (Done)** | 13 | — | `KB-001`..`KB-011`, `KB-042`, `KB-043` |
+| **Hecho (Done)** | 16 | — | `KB-001`..`KB-014`, `KB-042`, `KB-043` |
 
 ---
 
-## Ready / Refinado (WIP: 3/4)
+## Ready / Refinado (WIP: 4/4)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| — | *(Vacío)* | — | — | — |
+| **KB-017** | Optimizador de contexto: *Read Ledger* SHA-256, *outlines*, búsqueda nativa, *folding* y compactación | Fase 2 | `Presupuesto / Rendimiento` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-019** | Snapshots locales no intrusivos para `/undo`, `/redo` y `/restore` sin modificar `.git` | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-018** | Feedback determinista: bus de eventos, *Change Observer* + watcher nativo y chequeos *parse-only* | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-015** | Interfaz TUI reactiva de Modo Copiloto: visibilidad en vivo, 2 pestañas y resumen por turno (`0%` idle CPU) | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 
 ---
 
@@ -42,13 +45,11 @@
 
 ---
 
-## En Revisión / QA (WIP: 3/2 — Cierre Fase 1 para aprobación HITL)
+## En Revisión / QA (WIP: 0/2)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-014** | Motor de seguridad base: modos de aprobación, aislamiento de API keys y anti-injection | Fase 1 | `Seguridad / Privacidad` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
-| **KB-012** | Núcleo mínimo de herramientas, concurrencia paralela de lecturas y modo `--plain`/one-shot | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
-| **KB-013** | Sesiones persistentes *append-only* (`resume`/`fork`/`handoff`), crash recovery y `usage.jsonl` | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| — | *(Vacío)* | — | — | — |
 
 ---
 
@@ -75,6 +76,9 @@
 | **KB-009** | Definir política de privacidad local, permisos y contrato de sesiones/habilidades | Fase 0 | `2026-12-29` | [PRIVACIDAD_Y_CONTRATO_DATOS.md](../docs/PRIVACIDAD_Y_CONTRATO_DATOS.md) |
 | **KB-010** | Scaffolding workspace Rust, CI (`test`/`clippy`/`fmt`) y gates de presupuesto (`OPT-001..004`) | Fase 1 | `2026-12-29` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 | **KB-011** | Capa multi-proveedor LLM, HTTP/TLS persistente, SSE streaming y catálogo de prompt caching | Fase 1 | `2026-12-30` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| **KB-012** | Núcleo mínimo de herramientas, concurrencia paralela de lecturas y modo `--plain`/one-shot | Fase 1 | `2026-12-30` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| **KB-013** | Sesiones persistentes *append-only* (`resume`/`fork`/`handoff`), crash recovery y `usage.jsonl` | Fase 1 | `2026-12-30` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| **KB-014** | Motor de seguridad base: modos de aprobación, aislamiento de API keys y anti-injection | Fase 1 | `2026-12-30` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 | **KB-042** | Ejecutar `SPIKE-08` (PoC empírica) y borrador `ADR-011`: Motor TDD estricto anti-trampa | Fase 1 | `2026-12-30` | [SPIKE-08](spikes/SPIKE-08-motor-tdd-estricto-anti-trampa.md) |
 | **KB-043** | Núcleo `brisa-core::tdd`: Typestate, bloqueo archivo/`#[cfg(test)]`, CAS `O_NOFOLLOW`, `run_tests` anti-spoofing y trampolín safe Landlock | Fase 1 | `2026-12-30` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 
@@ -90,11 +94,7 @@
 ### Fase 2 — Colaboración en Vivo (Modo Copiloto) y Optimización de Tokens
 | ID | Título | Clase | Referencia |
 |---|---|---|---|
-| **KB-015** | Interfaz TUI reactiva de Modo Copiloto: visibilidad en vivo y resumen por turno (`0%` idle CPU) | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 | **KB-016** | Composer en vivo: encolado de mensajes, redirección (*steering*) sin reinicio y pausa/reanudación | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
-| **KB-017** | Optimizador de contexto: *Read Ledger* SHA-256, *outlines*, búsqueda nativa, *folding* y compactación | `Presupuesto / Rendimiento` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
-| **KB-018** | Feedback determinista: bus de eventos, *Change Observer* + watcher nativo y chequeos *parse-only* | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
-| **KB-019** | Snapshots locales no intrusivos para `/undo`, `/redo` y `/restore` sin modificar `.git` | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 | **KB-039** | Motor HDD en Modo Copiloto: máquina de 10 estados, bloqueo pre-`DEV`, Matriz de Decisión (`Alt+M`), Crítico Adversarial y pipelining (`<= 2`) | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 | **KB-044** | Integración TDD en Modo Copiloto TUI (`/tdd`, badge de fase, `/tdd strict`, `/tdd amend`) y acople con HDD `DEV`/`BACKTRACK` | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 

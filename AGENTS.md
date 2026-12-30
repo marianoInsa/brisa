@@ -2,7 +2,7 @@
 
 Entorno de trabajo (*harness*) adaptativo para agentes de IA, ejecutado íntegramente en terminal y desarrollado en **Rust** con soporte multi-proveedor LLM y coordinación multi-agente mediante protocolo **A2A (Agent2Agent v1.0+)**.
 
-> **Estado actual**: `Fase 1 (Fundaciones Rust y Núcleo del Harness)`. Gate Arquitectónico superado (`ADR-001`..`ADR-008` aprobados).
+> **Estado actual**: `Fase 2 (Colaboración en Vivo — Modo Copiloto y Optimización de Tokens)`. Fase 1 completada (`KB-010..014`, `KB-042`, `KB-043`).
 
 ---
 
