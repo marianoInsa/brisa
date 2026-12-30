@@ -9,12 +9,12 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 0 | 4 | Vacío (Fase 3 cerrada) |
+| **Ready / Refinado** | 0 | 4 | Vacío (Fase 4 cerrada) |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
 | **En Progreso** | 0 | 2 | Disponible |
-| **En Revisión / QA** | 6 | 2 | Pendiente revisión HITL por lotes (Fase 4) |
+| **En Revisión / QA** | 0 | 2 | Disponible |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
-| **Hecho (Done)** | 31 | — | `KB-001`..`KB-024`, `KB-039`, `KB-040`, `KB-042`..`KB-046` |
+| **Hecho (Done)** | 37 | — | `KB-001`..`KB-029`, `KB-039`..`KB-046` |
 
 ---
 
@@ -42,16 +42,11 @@
 
 ---
 
-## En Revisión / QA (WIP: 6/2 — pendiente revisión HITL por lotes)
+## En Revisión / QA (WIP: 0/2)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-025** | Analizador retrospectivo de sesiones locales para detectar secuencias confusión→corrección | Fase 4 | `Feature P0` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
-| **KB-026** | Monitor continuo en vivo y filtro anti-sobreaprendizaje (recurrencia, deduplicación, conflictos) | Fase 4 | `Feature P0` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
-| **KB-027** | Generador de borradores con evidencia trazable y flujo de aprobación humana explícita | Fase 4 | `Feature P0` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
-| **KB-028** | Gestor centralizado de habilidades en terminal e indicador de habilidades activas en sesión | Fase 4 | `Feature P0` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
-| **KB-029** | Métricas evolutivas y operativas integradas en el Panel Autónomo | Fase 4 | `Feature P0` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
-| **KB-041** | Escalamiento determinístico de reglas (`RatchetEscalator` 3 niveles con HITL) y Habilidades de Verificación locales (`verify-*` `SKILL.md`) | Fase 4 | `Feature P0` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
+| — | *(Vacío)* | — | — | — |
 
 ---
 
@@ -98,6 +93,12 @@
 | **KB-043** | Núcleo `brisa-core::tdd`: Typestate, bloqueo archivo/`#[cfg(test)]`, CAS `O_NOFOLLOW`, `run_tests` anti-spoofing y trampolín safe Landlock | Fase 1 | `2026-12-30` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 | **KB-044** | Integración TDD en Modo Copiloto TUI (`/tdd`, badge de fase, `/tdd strict`, `/tdd amend`) y acople con HDD `DEV`/`BACKTRACK` | Fase 2 | `2026-12-30` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 | **KB-046** | Transparencia continua de progreso: checklist vivo `update_steps`, enforcement `Strict`/`Advisory`, persistencia y panel `80x24+` | Fase 2 | `2026-12-30` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-025** | Analizador retrospectivo de sesiones locales para detectar secuencias confusión→corrección | Fase 4 | `2026-12-30` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
+| **KB-026** | Monitor continuo en vivo y filtro anti-sobreaprendizaje (recurrencia, deduplicación, conflictos) | Fase 4 | `2026-12-30` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
+| **KB-027** | Generador de borradores con evidencia trazable y flujo de aprobación humana explícita | Fase 4 | `2026-12-30` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
+| **KB-028** | Gestor centralizado de habilidades en terminal e indicador de habilidades activas en sesión | Fase 4 | `2026-12-30` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
+| **KB-029** | Métricas evolutivas y operativas integradas en el Panel Autónomo | Fase 4 | `2026-12-30` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
+| **KB-041** | Escalamiento determinístico de reglas (`RatchetEscalator` 3 niveles con HITL) y Habilidades de Verificación locales (`verify-*` `SKILL.md`) | Fase 4 | `2026-12-30` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
 
 ---
 
@@ -121,7 +122,7 @@
 ### Fase 4 — Motor de Aprendizaje Proactivo y Habilidades
 | ID | Título | Clase | Referencia |
 |---|---|---|---|
-| — | *(Tarjetas de Fase 4 en En Revisión / QA pendientes de aprobación HITL)* | — | — |
+| — | *(Todas las tarjetas de Fase 4 completadas en Hecho)* | — | — |
 
 ### Fase 5 — Hardening, Benchmarks y Validación de Uso Real
 | ID | Título | Clase | Referencia |

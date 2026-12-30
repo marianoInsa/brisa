@@ -2,7 +2,7 @@
 
 Entorno de trabajo (*harness*) adaptativo para agentes de IA, ejecutado íntegramente en terminal y desarrollado en **Rust** con soporte multi-proveedor LLM y coordinación multi-agente mediante protocolo **A2A (Agent2Agent v1.0+)**.
 
-> **Estado actual**: `Fase 4 (Motor de Aprendizaje Proactivo y Habilidades)`. Fase 3 completada (`KB-020..024`, `KB-040`, `KB-045`).
+> **Estado actual**: `Fase 5 (Hardening, Benchmarks y Validación de Uso Real)`. Fase 4 completada (`KB-025..029`, `KB-041`).
 
 ---
 
