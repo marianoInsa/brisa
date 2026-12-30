@@ -9,12 +9,12 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 0 | 4 | Disponible |
+| **Ready / Refinado** | 0 | 4 | Vacío (Fase 3 cerrada) |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
 | **En Progreso** | 0 | 2 | Disponible |
-| **En Revisión / QA** | 1 | 2 | `KB-024` (Ola 3D) |
+| **En Revisión / QA** | 0 | 2 | Disponible |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
-| **Hecho (Done)** | 30 | — | `KB-001`..`KB-023`, `KB-039`, `KB-040`, `KB-042`..`KB-046` |
+| **Hecho (Done)** | 31 | — | `KB-001`..`KB-024`, `KB-039`, `KB-040`, `KB-042`..`KB-046` |
 
 ---
 
@@ -42,11 +42,11 @@
 
 ---
 
-## En Revisión / QA (WIP: 1/2)
+## En Revisión / QA (WIP: 0/2)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-024** | Continuidad bidireccional Panel Autónomo ↔ Modo Copiloto (*drill-down*, `/dispatch` y retorno sin pérdida) | Fase 3 | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| — | *(Vacío)* | — | — | — |
 
 ---
 
@@ -85,6 +85,7 @@
 | **KB-021** | Cliente y Servidor A2A embebidos: delegación `SendMessage`, streaming `Task` y `artifacts` | Fase 3 | `2026-12-30` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-022** | Orquestador multi-agente concurrente vía A2A con roles de fábrica, admisión pre-escritura y límites anti-bucles | Fase 3 | `2026-12-30` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-023** | Panel de Control Visual TUI (Modo Autónomo): flujos, progreso, alertas y `input_required` A2A | Fase 3 | `2026-12-30` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| **KB-024** | Continuidad bidireccional Panel Autónomo ↔ Modo Copiloto (*drill-down*, `/dispatch` y retorno sin pérdida) | Fase 3 | `2026-12-30` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-040** | Fábrica Autónoma *Verification-First*: Coordinador no codificador (`mise`/`orders`), sin verificación no hay merge, Zonas Protegidas y *Pre-Flight* `auto-land` | Fase 3 | `2026-12-30` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-045** | TDD Asimétrico *Two-Room* (Holdout privado en `<brisa_data_dir>`) y *Mutation-Lite* diff-scoped en Fábrica Autónoma | Fase 3 | `2026-12-30` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-039** | Motor HDD en Modo Copiloto: máquina de 10 estados, bloqueo pre-`DEV`, Matriz de Decisión (`Alt+M`), Crítico Adversarial y pipelining (`<= 2`) | Fase 2 | `2026-12-30` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
