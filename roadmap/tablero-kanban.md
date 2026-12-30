@@ -9,20 +9,21 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 0 | 4 | Vacío (Fase 2 cerrada) |
+| **Ready / Refinado** | 2 | 4 | `KB-022`, `KB-040` |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
 | **En Progreso** | 0 | 2 | Disponible |
-| **En Revisión / QA** | 0 | 2 | Disponible |
+| **En Revisión / QA** | 2 | 2 | `KB-020`, `KB-021` (Ola 3A) |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
 | **Hecho (Done)** | 24 | — | `KB-001`..`KB-019`, `KB-039`, `KB-042`..`KB-044`, `KB-046` |
 
 ---
 
-## Ready / Refinado (WIP: 0/4)
+## Ready / Refinado (WIP: 2/4)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| — | *(Vacío)* | — | — | — |
+| **KB-022** | Orquestador multi-agente concurrente vía A2A con roles de fábrica, admisión pre-escritura y límites anti-bucles | Fase 3 | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| **KB-040** | Fábrica Autónoma *Verification-First*: Coordinador no codificador (`mise`/`orders`), sin verificación no hay merge, Zonas Protegidas y *Pre-Flight* `auto-land` | Fase 3 | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 
 ---
 
@@ -42,11 +43,12 @@
 
 ---
 
-## En Revisión / QA (WIP: 0/2)
+## En Revisión / QA (WIP: 2/2)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| — | *(Vacío)* | — | — | — |
+| **KB-020** | Núcleo de protocolo A2A: esquema *Agent Card*, codecs JSON-RPC 2.0 y transporte HTTP/SSE ligero | Fase 3 | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| **KB-021** | Cliente y Servidor A2A embebidos: delegación `SendMessage`, streaming `Task` y `artifacts` | Fase 3 | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 
 ---
 
@@ -104,12 +106,8 @@
 ### Fase 3 — Panel Autónomo Visual y Protocolo A2A
 | ID | Título | Clase | Referencia |
 |---|---|---|---|
-| **KB-020** | Núcleo de protocolo A2A: esquema *Agent Card*, codecs JSON-RPC 2.0 y transporte HTTP/SSE ligero | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
-| **KB-021** | Cliente y Servidor A2A embebidos: delegación `SendMessage`, streaming `Task` y `artifacts` | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
-| **KB-022** | Orquestador multi-agente concurrente vía A2A con control de conflictos y límites anti-bucles | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-023** | Panel de Control Visual TUI (Modo Autónomo): flujos, progreso, alertas y `input_required` A2A | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-024** | Continuidad bidireccional Panel Autónomo ↔ Modo Copiloto (*drill-down*, `/dispatch` y retorno sin pérdida) | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
-| **KB-040** | Fábrica Autónoma *Verification-First*: Coordinador no codificador (`mise`/`orders`), sin verificación no hay merge, Zonas Protegidas y *Pre-Flight* `auto-land` | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-045** | TDD Asimétrico *Two-Room* (Holdout privado en `<brisa_data_dir>`) y *Mutation-Lite* diff-scoped en Fábrica Autónoma | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 
 ### Fase 4 — Motor de Aprendizaje Proactivo y Habilidades
