@@ -179,6 +179,7 @@ fn e2e_plain_one_shot_executes_read_file_persists_session_and_resumes() {
             Command::new(bin_p)
                 .current_dir(&ws_p)
                 .env("XDG_DATA_HOME", &data_p)
+                .env("LOCALAPPDATA", &data_p)
                 .env("OPENAI_COMPAT_API_KEY", "test-key-123")
                 .args([
                     "--plain",
@@ -208,6 +209,7 @@ fn e2e_plain_one_shot_executes_read_file_persists_session_and_resumes() {
     let list_out = Command::new(bin)
         .current_dir(&ws)
         .env("XDG_DATA_HOME", &data)
+        .env("LOCALAPPDATA", &data)
         .args(["--json", "--list-sessions"])
         .output()
         .expect("list-sessions");
@@ -230,6 +232,7 @@ fn e2e_plain_one_shot_executes_read_file_persists_session_and_resumes() {
             Command::new(bin_p)
                 .current_dir(&ws_p)
                 .env("XDG_DATA_HOME", &data_p)
+                .env("LOCALAPPDATA", &data_p)
                 .env("OPENAI_COMPAT_API_KEY", "test-key-123")
                 .args([
                     "--json",

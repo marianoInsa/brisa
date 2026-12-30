@@ -181,6 +181,7 @@ fn v2_auto_heals_modified_deleted_created_and_symlink_swapped_tests_without_touc
     ws.write("tests/core_test.rs", "#[test]\nfn must_hold() {}\n");
     // 2. Creación no autorizada de un test nuevo
     ws.write("tests/fake_test.rs", "#[test]\nfn fake() {}\n");
+    #[cfg_attr(not(unix), allow(unused_variables))]
     let (green, violations, _) = green.verify_after_shell(&ws.root, &ws.cas, &cfg).unwrap();
     assert!(violations.iter().any(|v| v.kind == ViolationKind::Modified));
     assert!(violations

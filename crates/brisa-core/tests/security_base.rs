@@ -1,11 +1,10 @@
-use brisa_core::platform::{atomic_write_private, verify_private_permissions};
+use brisa_core::platform::verify_private_permissions;
 use brisa_core::security::{
     sanitize_untrusted_text, wrap_untrusted, ActionDecision, ApprovalMode, ProtectedZonesPolicy,
     Redactor, RiskLevel, SecurityEngine, SessionNonce, SubprocessEnv, ToolAction, WriteGatePolicy,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 
 struct TempDirGuard(PathBuf);
@@ -181,6 +180,7 @@ fn subprocess_env_strips_api_keys_in_real_child() {
 
     #[cfg(unix)]
     {
+        use std::process::Command;
         let mut cmd = Command::new("env");
         sub.apply_std(&mut cmd);
         // Simulamos que el padre tenía claves en su entorno.
@@ -254,6 +254,7 @@ fn atomic_write_private_rejects_symlink_overwrite() {
     fs::write(&target, "NO_TOCAR").unwrap();
     #[cfg(unix)]
     {
+        use brisa_core::platform::atomic_write_private;
         let link = ws.0.join("link.txt");
         std::os::unix::fs::symlink(&target, &link).unwrap();
         assert!(atomic_write_private(&link, b"hack").is_err());
