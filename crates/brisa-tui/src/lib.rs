@@ -1,10 +1,27 @@
 //! Capa de interfaz en terminal reactiva y modos `--plain`/`--json` (`ADR-003`, `ADR-008`).
 
+pub mod app;
+pub mod event_loop;
+pub mod layout;
+pub mod sink;
+pub mod terminal;
+
+pub use app::{
+    ActiveModal, ActiveTab, ActivityItem, AppState, AutonomousState, CopilotState, CoreEvent,
+    FlowRow, ProviderQuotaView, TurnMetrics, UiAction,
+};
+pub use event_loop::{handle_key_event, run_reactive_loop};
+pub use layout::render_ui;
+pub use sink::{JsonSink, PlainSink, UiSink};
+pub use terminal::{
+    format_osc8, write_osc9_notice, ColorSupport, TerminalCapabilities, TerminalGuard,
+};
+
 /// Dimensiones mínimas garantizadas de terminal (`RNF-005`).
 pub const MIN_COLS: u16 = 80;
 pub const MIN_ROWS: u16 = 24;
 
-/// Vista activa en modo TUI interactivo.
+/// Vista activa en modo TUI interactivo (compatibilidad base).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ActiveView {
     #[default]
