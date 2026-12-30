@@ -368,17 +368,24 @@ mod tests {
         let r2 = Redactor::from_key([2u8; 32]);
         r1.register_session_secret("my-live-session-secret");
 
-        let sample = "commit 8f3a1b2c9d0e4f5a6b7c8d9e0f1a2b3c4d5e6f7a\n\
-                      Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.sig1234567890\n\
-                      ANTHROPIC_API_KEY=sk-ant-api03-abcdef1234567890\n\
-                      tok=my-live-session-secret";
-        let out1 = r1.redact(sample);
-        let out2 = r2.redact(sample);
+        let fake_jwt_header = ["eyJ", "hbGciOiJIUzI1NiJ9"].concat();
+        let fake_jwt = format!(
+            "{fake_jwt_header}.{}.sig1234567890",
+            ["eyJ", "zdWIiOiIxMjM0NTY3OCJ9"].concat()
+        );
+        let sample = format!(
+            "commit 8f3a1b2c9d0e4f5a6b7c8d9e0f1a2b3c4d5e6f7a\n\
+             Authorization: Bearer {fake_jwt}\n\
+             ANTHROPIC_API_KEY=sk-ant-api03-abcdef1234567890\n\
+             tok=my-live-session-secret"
+        );
+        let out1 = r1.redact(&sample);
+        let out2 = r2.redact(&sample);
 
         assert!(out1.contains("8f3a1b2c9d0e4f5a6b7c8d9e0f1a2b3c4d5e6f7a"));
         assert!(!out1.contains("sk-ant-api03-abcdef1234567890"));
         assert!(!out1.contains("my-live-session-secret"));
-        assert!(!out1.contains("eyJhbGciOiJIUzI1NiJ9"));
+        assert!(!out1.contains(&fake_jwt_header));
         assert!(out1.contains("[REDACTED:api_key:"));
         assert!(out1.contains("[REDACTED:jwt:"));
         assert!(out1.contains("[REDACTED:session_secret:"));
