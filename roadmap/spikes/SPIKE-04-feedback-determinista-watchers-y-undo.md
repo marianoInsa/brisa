@@ -30,12 +30,12 @@
 
 ## 4. Alternativas a Evaluar
 
-### Alternativa A: Bus de eventos tipado + `notify` (inotify/FSEvents) + almacén `/undo` en árbol de objetos independiente
-- **Descripción**: Watchers nativos alimentando actualizaciones incrementales, y snapshots en `~/.brisa/undo` usando almacenamiento por contenido o reflinks/copia acotada sin tocar `.git` del proyecto.
+### Alternativa A: Bus de eventos tipado + `notify` (`inotify`/`ReadDirectoryChangesW`) + almacén `/undo` en árbol de objetos independiente
+- **Descripción**: Watchers nativos (extensibles a `FSEvents` en macOS) alimentando actualizaciones incrementales, y snapshots fuera del repositorio en `<brisa_data_dir>/undo` (XDG `~/.local/share/brisa/` en Linux / `%LOCALAPPDATA%\brisa\` en Windows) usando almacenamiento por contenido o reflinks/copia acotada sin tocar `.git` del proyecto ni crear `.brisa/`.
 - **Ventajas**: Cero interferencia con el Git del usuario, detección rápida de *stale reads* y limpieza por cuotas en segundo plano.
 - **Desventajas / Riesgos**: Requiere manejo cuidadoso de límites de archivos ignorados y cuotas de disco.
 
-### Alternativa B: Snapshots mediante `git` con `GIT_DIR` separado en `~/.brisa/undo`
+### Alternativa B: Snapshots mediante `git` con `GIT_DIR` separado en `<brisa_data_dir>/undo`
 - **Descripción**: Invocar `git --git-dir=... --work-tree=...` aislado para empaquetar cambios de cada turno.
 - **Ventajas**: Compresión delta automática en packs y restauración exacta de permisos.
 - **Desventajas / Riesgos**: Depende de tener `git` en `PATH` y puede tener fricción con repositorios muy grandes o archivos ignorados.

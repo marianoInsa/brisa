@@ -40,7 +40,7 @@ Este documento formaliza la visión de alto nivel definida en [PLAN.md](../PLAN.
 | `RF-019` | `P0` | Notificaciones discretas en terminal o escritorio ante alertas críticas o finalización de flujos en segundo plano. |
 | `RF-020` | `P0` | Acceso directo (*drill-down*) desde cualquier alerta o flujo al Modo Copiloto para intervenir en vivo y retorno al Panel sin perder contexto. |
 | `RF-021` | `P0` | Métricas evolutivas de autonomía: tasa de tareas completadas sin intervención, frecuencia de correcciones y efectividad de habilidades. |
-| `RF-022` | `P0` | Métricas operativas por sesión y flujo: latencia, proporción de tokens cacheados, costo estimado y alertas resueltas. |
+| `RF-022` | `P0` | Métricas operativas por sesión, flujo y proveedor: latencia, proporción de tokens cacheados, porcentaje de uso de contexto/tokens, cuotas por proveedor activo, costo estimado y alertas resueltas. |
 
 ### 1.4. Base CLI, Sesiones y Multi-Proveedor
 | ID | Prioridad | Descripción |
@@ -74,7 +74,7 @@ Este documento formaliza la visión de alto nivel definida en [PLAN.md](../PLAN.
 | `RNF-008` | `P0` | **Aislamiento de credenciales**: las claves API y tokens nunca se heredan por defecto a subprocesos de herramientas ni a agentes delegados. |
 | `RNF-009` | `P0` | **Chequeos seguros**: las validaciones automáticas tras ediciones son estrictamente *parse-only*, sin ejecutar código arbitrario del workspace. |
 | `RNF-010` | `P0` | **Manejo seguro de errores**: errores claros y accionables sin exponer secretos ni corromper archivos del proyecto. |
-| `RNF-011` | `P0` | **Portabilidad nativa**: ejecución fluida en Linux y macOS con dependencias mínimas (evaluación de soporte Windows en `SPIKE-01`). |
+| `RNF-011` | `P0` | **Portabilidad nativa**: ejecución fluida Tier 1 en Linux y Windows con dependencias mínimas, manteniendo capa de plataforma modular para escalar a macOS (`DP-001`). |
 | `RNF-012` | `P0` | **Resiliencia ante cierres abruptos**: recuperación segura de sesiones y limpieza ordenada de procesos hijos. |
 | `RNF-013` | `P0` | **Arquitectura modular en Rust**: separación limpia entre núcleo de ejecución, protocolos (LLM/A2A), aprendizaje y capa TUI. |
 | `RNF-014` | `P0` | **Mantenibilidad para 1 dev + agentes**: convenciones explícitas, pruebas automatizadas deterministas y puertas de verificación en CI. |

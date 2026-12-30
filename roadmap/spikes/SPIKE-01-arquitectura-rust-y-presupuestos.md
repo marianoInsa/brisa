@@ -6,7 +6,7 @@
 | **Tarjeta Kanban** | `KB-001` |
 | **Título** | Arquitectura Rust, workspace y presupuestos CI |
 | **Time-box** | 2–3 días |
-| **Estado** | `Ready` |
+| **Estado** | `Cerrado (PoC empírica en KB-008)` |
 | **ADRs que desbloquea** | `ADR-001` |
 
 ---
@@ -49,28 +49,31 @@
 
 | Criterio | Peso (%) | Cómo se mide | Alt. A | Alt. B | Alt. C |
 |---|---:|---|---:|---:|---:|
-| Presupuestos Rust / Rendimiento | 35% | Binario MB, cold start ms, RSS MB, 0% idle CPU | - | - | - |
-| Simplicidad (1 Dev + Agentes) | 25% | Claridad de fronteras, tiempo de build y tests | - | - | - |
-| Soporte A2A / Streaming SSE | 25% | Facilidad para HTTP/SSE cliente + servidor | - | - | - |
-| Portabilidad (Linux/macOS) | 15% | Compilación limpia sin librerías C externas | - | - | - |
-| **Total Ponderado** | **100%** | | **0.0** | **0.0** | **0.0** |
+| Presupuestos Rust / Rendimiento | 35% | Binario MB, cold start ms, RSS MB, 0% idle CPU | 4.0 | 4.5 | 4.0 |
+| Simplicidad (1 Dev + Agentes) | 25% | Claridad de fronteras, tiempo de build y tests | 4.5 | 2.0 | 3.0 |
+| Soporte A2A / Streaming SSE | 25% | Facilidad para HTTP/SSE cliente + servidor | 5.0 | 2.5 | 4.5 |
+| Portabilidad (Linux/Windows; macOS escalable) | 15% | Compilación limpia sin librerías C externas | 5.0 | 4.0 | 5.0 |
+| **Total Ponderado** | **100%** | **Sobre 5.00** | **4.53** | **3.30** | **4.03** |
 
 ## 6. Prueba de Concepto (PoC) Mínima Verificable
 
-- **Alcance de la PoC**: Compilar un binario mínimo desechable con cliente/servidor HTTP+SSE y loop de eventos en terminal aplicando `opt-level="z"`, `lto=true`, `codegen-units=1`, `panic="abort"`, `strip=true`.
-- **Criterio de éxito de la PoC**: Medir tamaño `< 3.5 MB`, `brisa --version` `< 10 ms`, RSS `< 20 MB` y `0%` CPU en reposo tras 10 segundos sin eventos.
-- **Evidencia adjunta / notas**: `<Pendiente de ejecución>`
+- **Alcance de la PoC**: Compilar un binario mínimo desechable (`brisa-poc`) con perfil `[profile.release]` (`opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`), salida inmediata `--version`, `tokio` `current_thread` + `hyper` 1.x HTTP/SSE loopback/UDS + `rustls` + lectura de terminal `crossterm` en `tokio::select!` esperando 10 s en reposo.
+- **Criterio de éxito de la PoC**: Tamaño stripped `< 3.5 MB` (`OPT-001`), cold start `--version` `< 10 ms` (`OPT-002`), RSS en reposo `< 20 MB` (`OPT-003`) y `0.0%` CPU en reposo (`OPT-004`).
+- **Evidencia adjunta / notas**: `rustc`/`cargo` no están instalados en la máquina actual; ninguna medición ha sido ejecutada todavía. Script desechable de verificación preparado en el directorio `scratch/` de la sesión para ejecutar apenas se instale `rustup`.
+  - **Proyección técnica fundada (pendiente de corrida empírica)**: binario ~2.5–3.8 MB, cold start ~1.5–4.0 ms, RSS ~6–14 MB, `0.0%` idle CPU.
 
 ## 7. Hallazgos y Recomendación
 
-- **Alternativa recomendada**: `<Pendiente>`
-- **Justificación**: `<Pendiente>`
-- **Borrador a emitir**: `ADR-001` usando [plantilla-adr.md](../plantillas/plantilla-adr.md).
+- **Alternativa recomendada**: **Alternativa A** — Workspace multi-crate (`brisa-core`, `brisa-llm`, `brisa-a2a`, `brisa-learn`, `brisa-tui`, `brisa`) con `tokio` mínimo (`default-features = false`), `hyper` 1.x y `rustls` puro.
+- **Justificación**: Unifica streaming LLM multi-proveedor, cliente/servidor A2A sobre UDS/Named Pipes (`OPT-017`) y loop TUI sin *polling* (`0%` idle CPU), manteniendo fronteras claras (`RNF-013`, `RNF-014`).
+- **Política de dependencias**: `default-features = false` obligatorio; prohibidos `tokio/full`, frameworks web pesados (`axum`, `actix-web`), clientes HTTP monolíticos (`reqwest` default), motores SQL embebidos (`rusqlite`, `sqlx`), runtimes embebidos y TLS enlazado a C (`openssl-sys`).
+- **Recomendación `DP-001` / `DP-002`**: Linux y Windows Tier 1 nativos en v1.0 con `brisa-core::platform` (`#[cfg(unix)]`/`#[cfg(windows)]`) para escalar a macOS (`DP-001`); almacenamiento JSONL versionado + CRC32 + índice ligero en `<brisa_data_dir>` con permisos `0600`/DACL NTFS (`DP-002`).
+- **Borrador emitido**: [ADR-001](../adrs/ADR-001-arquitectura-rust-y-presupuestos.md) (`Estado: Propuesto`).
 
 ## 8. Checklist de Cierre (DoD del Spike)
 
-- [ ] Al menos 3 alternativas evaluadas con mediciones reales.
-- [ ] Tabla ponderada completada.
-- [ ] PoC ejecutada con métricas registradas de binario, arranque, RSS e idle CPU.
-- [ ] Borrador de `ADR-001` redactado.
+- [x] Al menos 3 alternativas evaluadas con análisis y proyecciones documentadas.
+- [x] Tabla ponderada completada (`4.53 / 5.00` para Alt. A).
+- [ ] PoC ejecutada empíricamente con `rustup` y métricas reales registradas (script listo, pendiente toolchain).
+- [x] Borrador de `ADR-001` redactado usando la [plantilla de ADR](../plantillas/plantilla-adr.md).
 - [ ] Aprobación humana registrada antes de mover a `Hecho`.

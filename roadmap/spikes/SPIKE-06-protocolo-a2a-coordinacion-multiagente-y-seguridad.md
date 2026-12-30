@@ -6,7 +6,7 @@
 | **Tarjeta Kanban** | `KB-006` |
 | **Título** | Protocolo A2A, coordinación multi-agente y seguridad |
 | **Time-box** | 2 días |
-| **Estado** | `Backlog` |
+| **Estado** | `Ready` |
 | **ADRs que desbloquea** | `ADR-006`, `ADR-007` |
 
 ---
@@ -24,14 +24,14 @@
 
 ## 3. Restricciones No Negociables
 
-1. Cumplir la semántica A2A v1.0+: descubrimiento vía `/.well-known/agent-card.json` (`supportedInterfaces`, `capabilities`), `SendMessage` JSON-RPC 2.0, streaming SSE y estados `Task` (`input_required`, `auth_required`, `completed`, `failed`, `canceled`).
+1. Cumplir la semántica A2A v1.0+: descubrimiento vía `/.well-known/agent-card.json` (`supportedInterfaces`, `capabilities`), JSON-RPC 2.0 (`message/send`, `message/stream`, `tasks/get`, `tasks/cancel`, `tasks/resubscribe`), streaming SSE y estados `Task` (`input_required`, `auth_required`, `completed`, `failed`, `canceled`).
 2. Seguridad estricta (`RNF-015`, `RNF-008`): autenticación en servidores A2A, protección anti-SSRF al resolver tarjetas remotas, límites de profundidad anti-bucles y cero fuga de API keys a subprocesos o pares remotos.
 3. Reutilizar la pila HTTP/SSE de Brisa para no violar `OPT-001` (`< 5 MB`).
 
 ## 4. Alternativas a Evaluar
 
-### Alternativa A: Motor A2A nativo ligero sobre la misma pila HTTP/SSE + transporte dual (UDS/loopback local y HTTPS remoto)
-- **Descripción**: Implementar codecs JSON-RPC 2.0 y *Agent Card* propios en `brisa-a2a` reutilizando `hyper`/`rustls`, exponiendo agentes locales por Unix socket/loopback autenticado y conectando agentes remotos por HTTPS.
+### Alternativa A: Motor A2A nativo ligero sobre la misma pila HTTP/SSE + transporte dual (UDS/Named Pipes local y HTTPS remoto)
+- **Descripción**: Implementar codecs JSON-RPC 2.0 y *Agent Card* propios en `brisa-a2a` reutilizando `hyper`/`rustls`, exponiendo agentes locales por UDS (`0600`)/Named Pipes (DACL) autenticados y conectando agentes remotos por HTTPS.
 - **Ventajas**: Cero bloat de dependencias, latencia mínima en local, control total sobre *artifacts* compactos y puente directo de `input_required` al Panel TUI.
 - **Desventajas / Riesgos**: Requiere suite propia de pruebas de conformidad A2A.
 
