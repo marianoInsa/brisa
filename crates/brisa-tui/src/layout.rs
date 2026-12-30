@@ -110,6 +110,7 @@ fn render_copilot_view(frame: &mut Frame, area: Rect, state: &AppState) {
             .direction(Direction::Vertical)
             .constraints([
                 Constraint::Min(5),    // Stream de colaboración en vivo
+                Constraint::Length(1), // Habilidades activas en sesión (RF-015)
                 Constraint::Length(3), // Composer + cola
             ])
             .split(main_area)
@@ -118,6 +119,7 @@ fn render_copilot_view(frame: &mut Frame, area: Rect, state: &AppState) {
             .direction(Direction::Vertical)
             .constraints([
                 Constraint::Min(5),    // Stream de colaboración en vivo
+                Constraint::Length(1), // Habilidades activas en sesión (RF-015)
                 Constraint::Length(1), // Franja compacta de progreso (80x24)
                 Constraint::Length(3), // Composer + cola
             ])
@@ -190,11 +192,12 @@ fn render_copilot_view(frame: &mut Frame, area: Rect, state: &AppState) {
     };
     let composer_title =
         format!(" Composer{queue_tag} (Enter=cola, Up=recuperar, Ctrl+G=steer, Alt+H=HDD) ");
+    render_active_skills_strip(frame, cop_chunks[1], state);
     let composer_idx = if wide {
-        1
-    } else {
-        render_compact_progress_strip(frame, cop_chunks[1], &state.copilot.progress);
         2
+    } else {
+        render_compact_progress_strip(frame, cop_chunks[2], &state.copilot.progress);
+        3
     };
     let composer = Paragraph::new(format!("> {}", state.copilot.composer_draft))
         .block(Block::default().borders(Borders::ALL).title(composer_title));
@@ -221,6 +224,7 @@ fn render_autonomous_view(frame: &mut Frame, area: Rect, state: &AppState) {
             .constraints([
                 Constraint::Length(1),      // Tira de alerta crítica prioritaria
                 Constraint::Length(3),      // 5 etapas de la fábrica
+                Constraint::Length(2),      // Métricas de aprendizaje (KB-029)
                 Constraint::Percentage(46), // Flujos + Evidencia + bloque prominente de tokens/cuotas
                 Constraint::Min(5),         // Feed vivo secundario (~32%)
             ])
@@ -230,18 +234,20 @@ fn render_autonomous_view(frame: &mut Frame, area: Rect, state: &AppState) {
             .direction(Direction::Vertical)
             .constraints([
                 Constraint::Length(3),      // 5 etapas de la fábrica
+                Constraint::Length(2),      // Métricas de aprendizaje (KB-029)
                 Constraint::Percentage(48), // Flujos + Evidencia + bloque prominente de tokens/cuotas
                 Constraint::Min(6),         // Feed vivo secundario (~32%)
             ])
             .split(area)
     };
 
-    let (stages_rect, mid_rect, feed_rect) = if has_alert {
+    let (stages_rect, learn_rect, mid_rect, feed_rect) = if has_alert {
         render_autonomous_alert_strip(frame, rows[0], state);
-        (rows[1], rows[2], rows[3])
+        (rows[1], rows[2], rows[3], rows[4])
     } else {
-        (rows[0], rows[1], rows[2])
+        (rows[0], rows[1], rows[2], rows[3])
     };
+    render_learn_metrics_strip(frame, learn_rect, &state.learn_metrics);
 
     let [s0, s1, s2, s3, s4] = state.autonomous.stage_counts;
     let mode_label = if state.autonomous.circuit_breaker_open {
@@ -363,6 +369,54 @@ fn render_autonomous_view(frame: &mut Frame, area: Rect, state: &AppState) {
 
 fn strip_ctrl(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).collect()
+}
+
+fn render_active_skills_strip(frame: &mut Frame, area: Rect, state: &AppState) {
+    if state.copilot.active_skills.is_empty() {
+        frame.render_widget(
+            Paragraph::new(" Skills activas: 0").style(Style::default().fg(Color::DarkGray)),
+            area,
+        );
+    } else {
+        let ids: Vec<String> = state
+            .copilot
+            .active_skills
+            .iter()
+            .map(|s| strip_ctrl(s))
+            .collect();
+        frame.render_widget(
+            Paragraph::new(format!(" [Skills activas: {}]", ids.join(", ")))
+                .style(Style::default().fg(Color::Cyan)),
+            area,
+        );
+    }
+}
+
+fn learning_metric_lines(m: &crate::app::LearnMetricsView) -> [String; 2] {
+    [
+        format!(
+            " Aprendizaje: autonomia {:.0}% | correcciones/sesion {:.2}",
+            m.autonomy_rate_pct, m.corrections_per_session
+        ),
+        format!(
+            " Efectividad habilidades {:.0}% | activas {} | pendientes {} | needs_review {}",
+            m.skill_effectiveness_pct,
+            m.active_skills_count,
+            m.pending_drafts_count,
+            m.needs_review_count
+        ),
+    ]
+}
+
+fn render_learn_metrics_strip(frame: &mut Frame, area: Rect, m: &crate::app::LearnMetricsView) {
+    let lines = learning_metric_lines(m)
+        .into_iter()
+        .map(Line::from)
+        .collect::<Vec<_>>();
+    frame.render_widget(
+        Paragraph::new(lines).style(Style::default().fg(Color::Magenta)),
+        area,
+    );
 }
 
 fn render_autonomous_alert_strip(frame: &mut Frame, area: Rect, state: &AppState) {
@@ -554,32 +608,135 @@ fn render_footer(frame: &mut Frame, area: Rect, state: &AppState) {
 }
 
 fn render_skills_modal(frame: &mut Frame, area: Rect, state: &AppState) {
-    let popup = centered_rect(70, 60, area);
+    let popup = centered_rect(90, 90, area);
     frame.render_widget(Clear, popup);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title(" Gestor de Habilidades (Ctrl+K) ");
+    let inner = Rect {
+        x: popup.x.saturating_add(1),
+        y: popup.y.saturating_add(1),
+        width: popup.width.saturating_sub(2),
+        height: popup.height.saturating_sub(2),
+    };
+    frame.render_widget(block, popup);
+
     let mut lines = vec![
         Line::from(format!(
-            "Propuestas pendientes: {}",
+            "Alcance: [{}] (Tab) | Propuestas pendientes: {}",
+            state.skill_scope.label(),
             state.pending_skill_proposals
         )),
-        Line::from("Habilidades activas:"),
+        Line::from(format!(
+            "Skills activas: {}",
+            if state.copilot.active_skills.is_empty() {
+                "0".into()
+            } else {
+                state
+                    .copilot
+                    .active_skills
+                    .iter()
+                    .map(|s| strip_ctrl(s))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        )),
+        Line::from("Catalogo:"),
     ];
-    if state.copilot.active_skills.is_empty() {
-        lines.push(Line::from("  (ninguna activa en esta sesion)"));
+    if state.skills_catalog.is_empty() {
+        lines.push(Line::from("  (sin habilidades registradas)"));
     } else {
-        for s in &state.copilot.active_skills {
-            lines.push(Line::from(format!("  - {s}")));
+        for s in state.skills_catalog.iter().take(5) {
+            lines.push(Line::from(format!(
+                "  {} {} [{} / {}] {} — {}",
+                if s.active { "*" } else { "-" },
+                strip_ctrl(&s.id),
+                strip_ctrl(&s.scope),
+                strip_ctrl(&s.status),
+                strip_ctrl(&s.name),
+                strip_ctrl(&s.description)
+            )));
+        }
+        if state.skills_catalog.len() > 5 {
+            lines.push(Line::from(format!(
+                "  (+{} habilidades mas)",
+                state.skills_catalog.len() - 5
+            )));
         }
     }
-    lines.push(Line::from(""));
-    lines.push(Line::from("[Esc] Cerrar"));
-    let block = Paragraph::new(lines)
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title(" Gestor de Habilidades (Ctrl+K) "),
-        )
-        .wrap(Wrap { trim: true });
-    frame.render_widget(block, popup);
+    lines.push(Line::from("Propuestas:"));
+    if state.skill_drafts.is_empty() {
+        lines.push(Line::from("  (sin propuestas pendientes)"));
+    } else {
+        let selected = state.selected_draft.min(state.skill_drafts.len() - 1);
+        for (idx, d) in state.skill_drafts.iter().take(5).enumerate() {
+            let marker = if idx == selected { ">" } else { " " };
+            lines.push(Line::from(format!(
+                " {marker} {} — {}",
+                strip_ctrl(&d.id),
+                strip_ctrl(&d.name)
+            )));
+        }
+        if state.skill_drafts.len() > 5 {
+            lines.push(Line::from(format!(
+                "   (+{} propuestas mas)",
+                state.skill_drafts.len() - 5
+            )));
+        }
+        let d = &state.skill_drafts[selected];
+        lines.push(Line::from(""));
+        lines.push(Line::from(format!(
+            "Detalle [{}]: {}",
+            strip_ctrl(&d.id),
+            strip_ctrl(&d.name)
+        )));
+        lines.push(Line::from(format!(
+            "  Problema: {}",
+            strip_ctrl(&d.problem_summary)
+        )));
+        lines.push(Line::from(format!(
+            "  Regla propuesta: {}",
+            strip_ctrl(&d.proposed_rule)
+        )));
+        let evidence = if d.evidence_sessions.is_empty() {
+            "(sin sesiones)".to_string()
+        } else {
+            d.evidence_sessions
+                .iter()
+                .map(|s| strip_ctrl(s))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        lines.push(Line::from(format!("  Evidencia (session_ids): {evidence}")));
+        if !d.triggers.is_empty() {
+            let triggers = d
+                .triggers
+                .iter()
+                .map(|t| strip_ctrl(t))
+                .collect::<Vec<_>>()
+                .join(", ");
+            lines.push(Line::from(format!("  Disparadores: {triggers}")));
+        }
+        if !d.conflicts.is_empty() {
+            let conflicts = d
+                .conflicts
+                .iter()
+                .map(|c| strip_ctrl(c))
+                .collect::<Vec<_>>()
+                .join(", ");
+            lines.push(Line::from(format!("  Conflictos: {conflicts}")));
+        }
+    }
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(1), Constraint::Length(1)])
+        .split(inner);
+    let content = Paragraph::new(lines).wrap(Wrap { trim: true });
+    frame.render_widget(content, chunks[0]);
+    let legend = Paragraph::new("[a] Aprobar [e] Editar [d] Descartar [Tab] Alcance [Esc] Cerrar")
+        .style(Style::default().fg(Color::DarkGray));
+    frame.render_widget(legend, chunks[1]);
 }
 
 fn render_quotas_modal(frame: &mut Frame, area: Rect, state: &AppState) {
@@ -596,9 +753,26 @@ fn render_quotas_modal(frame: &mut Frame, area: Rect, state: &AppState) {
     for q in &state.quotas {
         lines.push(Line::from(format!(
             "- {}: RPM {}% | TPM {}% | 429={} | reset={}",
-            q.provider_id, q.rpm_pct, q.tpm_pct, q.alert_429, q.reset_hint
+            strip_ctrl(&q.provider_id),
+            q.rpm_pct,
+            q.tpm_pct,
+            q.alert_429,
+            strip_ctrl(&q.reset_hint)
         )));
     }
+    let m = &state.learn_metrics;
+    lines.push(Line::from(format!(
+        "Aprendizaje: autonomia {:.0}% | correcciones/sesion {:.2}",
+        m.autonomy_rate_pct, m.corrections_per_session
+    )));
+    lines.push(Line::from(format!(
+        "Efectividad habilidades {:.0}% | activas {}",
+        m.skill_effectiveness_pct, m.active_skills_count
+    )));
+    lines.push(Line::from(format!(
+        "Pendientes {} | needs_review {}",
+        m.pending_drafts_count, m.needs_review_count
+    )));
     lines.push(Line::from(""));
     lines.push(Line::from("[Esc] Cerrar"));
     let block = Paragraph::new(lines)

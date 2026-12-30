@@ -121,6 +121,66 @@ pub struct DecisionMatrixView {
     pub rows: Vec<Vec<String>>,
 }
 
+/// Alcance de una habilidad (`ADR-005`, `ADR-008`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillScopeView {
+    #[default]
+    Project,
+    Global,
+    RepoPrivate,
+}
+
+impl SkillScopeView {
+    pub const fn label(&self) -> &'static str {
+        match self {
+            Self::Project => "Proyecto",
+            Self::Global => "Global",
+            Self::RepoPrivate => "Repo-privado",
+        }
+    }
+
+    pub const fn cycle(self) -> Self {
+        match self {
+            Self::Project => Self::Global,
+            Self::Global => Self::RepoPrivate,
+            Self::RepoPrivate => Self::Project,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SkillDraftView {
+    pub id: String,
+    pub name: String,
+    pub problem_summary: String,
+    pub proposed_rule: String,
+    pub triggers: Vec<String>,
+    pub evidence_sessions: Vec<String>,
+    pub conflicts: Vec<String>,
+    pub created_at_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SkillEntryView {
+    pub id: String,
+    pub name: String,
+    pub scope: String,
+    pub status: String,
+    pub description: String,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct LearnMetricsView {
+    pub autonomy_rate_pct: f32,
+    pub corrections_per_session: f32,
+    pub skill_effectiveness_pct: f32,
+    pub active_skills_count: usize,
+    pub pending_drafts_count: usize,
+    pub needs_review_count: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderQuotaView {
     pub provider_id: String,
@@ -195,6 +255,16 @@ pub enum CoreEvent {
     SkillProposalPending {
         count: usize,
     },
+    SkillDraftsUpdated {
+        drafts: Vec<SkillDraftView>,
+    },
+    SkillsListUpdated {
+        skills: Vec<SkillEntryView>,
+    },
+    ActiveSkillsUpdated {
+        skills: Vec<String>,
+    },
+    LearnMetricsUpdated(LearnMetricsView),
     StatusNotice {
         message: String,
     },
@@ -261,6 +331,9 @@ pub enum UiAction {
     SelectFlow(usize),
     DrillDownFlow(String),
     DecideFlow { flow_id: String, approve: bool },
+    ApproveSkillDraft { id: String, scope: SkillScopeView },
+    DiscardSkillDraft { id: String },
+    EditSkillDraft { id: String },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -310,6 +383,11 @@ pub struct AppState {
     pub metrics: TurnMetrics,
     pub quotas: Vec<ProviderQuotaView>,
     pub pending_skill_proposals: usize,
+    pub skill_drafts: Vec<SkillDraftView>,
+    pub skills_catalog: Vec<SkillEntryView>,
+    pub selected_draft: usize,
+    pub skill_scope: SkillScopeView,
+    pub learn_metrics: LearnMetricsView,
     pub status_banner: Option<String>,
     pub dirty: bool,
 }
@@ -324,6 +402,11 @@ impl Default for AppState {
             metrics: TurnMetrics::default(),
             quotas: Vec::new(),
             pending_skill_proposals: 0,
+            skill_drafts: Vec::new(),
+            skills_catalog: Vec::new(),
+            selected_draft: 0,
+            skill_scope: SkillScopeView::default(),
+            learn_metrics: LearnMetricsView::default(),
             status_banner: None,
             dirty: false,
         }
@@ -381,6 +464,24 @@ impl AppState {
             }
             CoreEvent::SkillProposalPending { count } => {
                 self.pending_skill_proposals = count;
+            }
+            CoreEvent::SkillDraftsUpdated { drafts } => {
+                self.pending_skill_proposals = drafts.len();
+                self.skill_drafts = drafts;
+                if self.skill_drafts.is_empty() {
+                    self.selected_draft = 0;
+                } else {
+                    self.selected_draft = self.selected_draft.min(self.skill_drafts.len() - 1);
+                }
+            }
+            CoreEvent::SkillsListUpdated { skills } => {
+                self.skills_catalog = skills;
+            }
+            CoreEvent::ActiveSkillsUpdated { skills } => {
+                self.copilot.active_skills = skills;
+            }
+            CoreEvent::LearnMetricsUpdated(metrics) => {
+                self.learn_metrics = metrics;
             }
             CoreEvent::StatusNotice { message } => {
                 self.status_banner = Some(message);

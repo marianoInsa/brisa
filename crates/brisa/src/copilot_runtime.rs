@@ -1,6 +1,7 @@
 //! Controlador interactivo de Modo Copiloto (`KB-016`, `KB-039`, `KB-044`).
 
 use crate::autonomous_runtime::AutonomousRuntime;
+use crate::learning_runtime;
 use brisa_core::design::{
     export_design_to_repo, DesignPlanArtifact, HddPaths, HddProfile, HddWorkflow,
     SharedHddWriteGate, UseCasesArtifact,
@@ -10,7 +11,7 @@ use brisa_core::progress::{
     ProgressEnforcementMode, SharedProgressTracker, SharedProgressWriteGate, StepStatus,
 };
 use brisa_core::security::{ApprovalMode, Redactor, SecurityEngine, SessionNonce};
-use brisa_core::session::{SessionEvent, SessionManager};
+use brisa_core::session::{now_unix_ms, SessionEvent, SessionManager};
 use brisa_core::tdd::{
     format_phase_note, PhaseKind, SharedTddWriteGate, TddConfig, TddEvent, TddSession,
 };
@@ -18,16 +19,22 @@ use brisa_core::tools::{
     core_tool_specs, ToolContext, ToolExecutionResult, ToolExecutor, ToolInvocation,
 };
 use brisa_core::undo::{FileDeltaSnapshot, UndoQuotaConfig, UndoStore};
+use brisa_learn::{
+    approve_draft, compute_snapshot, discard_draft, edit_draft, DraftEdit, LearnError,
+    LearnMonitor, MemoryStore, RatchetEscalator, RatchetTrigger, SignalKind, SkillMetricsStore,
+    SkillProposal, SkillScope, SkillStore, DEFAULT_WINDOW_DAYS,
+};
 use brisa_llm::{
     synthesize_steering_tool_results, CacheCatalog, CancellationController, CanonicalMessage,
     CanonicalRequest, ContentBlock, LlmProvider, ProviderFamily, Role, SteeringDisposition,
     StopReason, StreamEvent, TokenUsage, ToolSpec,
 };
 use brisa_tui::{
-    ActiveTab, CoreEvent, HddViewState, ProgressView, StepView, TurnMetrics, UiAction,
+    ActiveTab, CoreEvent, HddViewState, ProgressView, SkillDraftView, SkillEntryView, StepView,
+    TurnMetrics, UiAction,
 };
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -74,6 +81,17 @@ pub struct CopilotController {
     pub core_tx: mpsc::Sender<CoreEvent>,
     pub autonomous: AutonomousRuntime,
     pub attached_flow: Option<String>,
+    pub learn_monitor: LearnMonitor,
+    pub skill_store: SkillStore,
+    pub skill_metrics: SkillMetricsStore,
+    pub active_skill_ids: Vec<String>,
+    pub session_skills_applied: BTreeSet<String>,
+    pub base_system_prompt: String,
+    pub learn_signal_seq: u64,
+    pub pause_pending_adjustment: bool,
+    pub steered_prompts: VecDeque<String>,
+    pub memory_store: MemoryStore,
+    pub ratchet: RatchetEscalator,
 }
 
 impl CopilotController {
@@ -83,6 +101,18 @@ impl CopilotController {
         redactor: Redactor,
         core_tx: mpsc::Sender<CoreEvent>,
     ) -> Result<Self, String> {
+        learning_runtime::verify_private_data_dir(&cfg.brisa_data_dir)?;
+        if !cfg.brisa_data_dir.exists() {
+            ensure_private_dir(&cfg.brisa_data_dir)
+                .map_err(|e| format!("no se pudo crear directorio de datos: {e}"))?;
+        }
+        brisa_core::platform::verify_private_permissions(&cfg.brisa_data_dir).map_err(|e| {
+            format!(
+                "directorio de datos inseguro ({}): {e}",
+                cfg.brisa_data_dir.display()
+            )
+        })?;
+        learning_runtime::prepare_private_project_dir(&cfg.brisa_data_dir, &cfg.workspace_root)?;
         let session_mgr =
             SessionManager::for_workspace(cfg.brisa_data_dir.clone(), &cfg.workspace_root)
                 .map_err(|e| e.to_string())?;
@@ -148,20 +178,29 @@ impl CopilotController {
             })
             .collect();
 
-        let mut req = CanonicalRequest::new(
-            &cfg.model,
-            format!(
-                "Eres Brisa, un agente de ingenieria en terminal. Nonce de contexto no confiable: <brisa_ctx_{}>. Mantén transparencia continua de progreso declarando y actualizando tus pasos con `update_steps`.",
-                nonce.as_str()
-            ),
+        let base_system_prompt = format!(
+            "Eres Brisa, un agente de ingenieria en terminal. Nonce de contexto no confiable: <brisa_ctx_{}>. Mantén transparencia continua de progreso declarando y actualizando tus pasos con `update_steps`.",
+            nonce.as_str()
         );
+        let mut req = CanonicalRequest::new(&cfg.model, &base_system_prompt);
         req.tools = tool_specs;
         req.prompt_cache_key = Some(session_id.clone());
+
+        let learning = learning_runtime::build_learning_components(
+            &cfg.workspace_root,
+            &cfg.brisa_data_dir,
+            redactor.clone(),
+        )
+        .map_err(|e| learning_runtime::sanitize_and_redact(&redactor, &e.to_string()))?;
+        let memory_store = MemoryStore::new(&cfg.brisa_data_dir, &cfg.workspace_root)
+            .map_err(|e| learning_runtime::sanitize_and_redact(&redactor, &e.to_string()))?;
+        let ratchet =
+            RatchetEscalator::new(&cfg.workspace_root).with_brisa_data_dir(&cfg.brisa_data_dir);
 
         let autonomous =
             AutonomousRuntime::new(cfg.workspace_root.clone(), cfg.brisa_data_dir.clone())?;
 
-        Ok(Self {
+        let mut controller = Self {
             workspace_root: cfg.workspace_root,
             brisa_data_dir: cfg.brisa_data_dir,
             session_mgr,
@@ -191,13 +230,152 @@ impl CopilotController {
             core_tx,
             autonomous,
             attached_flow: None,
-        })
+            learn_monitor: learning.monitor,
+            skill_store: learning.store,
+            skill_metrics: learning.metrics,
+            active_skill_ids: Vec::new(),
+            session_skills_applied: BTreeSet::new(),
+            base_system_prompt,
+            learn_signal_seq: 1,
+            pause_pending_adjustment: false,
+            steered_prompts: VecDeque::new(),
+            memory_store,
+            ratchet,
+        };
+        if let Err(e) = controller.refresh_active_skills_inner() {
+            return Err(learning_runtime::sanitize_and_redact(
+                &controller.redactor,
+                &e.to_string(),
+            ));
+        }
+        let now = now_unix_ms();
+        controller
+            .skill_metrics
+            .record_session_with_skills(&controller.session_id, &controller.active_skill_ids, now)
+            .map_err(|e| {
+                learning_runtime::sanitize_and_redact(&controller.redactor, &e.to_string())
+            })?;
+        controller.session_skills_applied = controller.active_skill_ids.iter().cloned().collect();
+        controller
+            .skill_metrics
+            .evaluate_lifecycle(now)
+            .map_err(|e| {
+                learning_runtime::sanitize_and_redact(&controller.redactor, &e.to_string())
+            })?;
+        Ok(controller)
+    }
+
+    pub fn refresh_active_skills(&mut self) -> Result<Vec<String>, LearnError> {
+        self.refresh_active_skills_inner()?;
+        self.record_newly_applied_skills()?;
+        Ok(self.active_skill_ids.clone())
+    }
+
+    fn refresh_active_skills_inner(&mut self) -> Result<(), LearnError> {
+        let mut skills = self.skill_store.active_for_injection()?;
+        skills.sort_by(|a, b| a.id.cmp(&b.id));
+        self.active_skill_ids = skills.iter().map(|skill| skill.id.clone()).collect();
+        self.req.system_prompt = learning_runtime::compose_system_prompt_redacted(
+            &self.base_system_prompt,
+            &skills,
+            &self.redactor,
+        );
+        self.reload_metrics();
+        Ok(())
+    }
+
+    fn record_newly_applied_skills(&mut self) -> Result<(), LearnError> {
+        let pending: Vec<String> = self
+            .active_skill_ids
+            .iter()
+            .filter(|id| !self.session_skills_applied.contains(*id))
+            .cloned()
+            .collect();
+        if pending.is_empty() {
+            return Ok(());
+        }
+        let now = now_unix_ms();
+        let session_id = self.session_id.clone();
+        for skill_id in pending {
+            self.skill_metrics
+                .record_skill_applied(&skill_id, Some(&session_id), now)?;
+            self.session_skills_applied.insert(skill_id);
+        }
+        Ok(())
+    }
+
+    pub fn reload_metrics(&mut self) {
+        if let Ok(fresh) = SkillMetricsStore::load_from_path(self.skill_metrics.path()) {
+            self.skill_metrics = fresh;
+        }
     }
 
     pub async fn emit_initial_state(&self) {
         self.emit_hdd_update().await;
         self.emit_tdd_update().await;
         self.emit_progress_update(None).await;
+        self.emit_learning_updates().await;
+    }
+
+    pub async fn emit_learning_updates(&self) {
+        let active_skills: Vec<String> = self
+            .active_skill_ids
+            .iter()
+            .map(|id| learning_runtime::sanitize_and_redact(&self.redactor, id))
+            .collect();
+        let _ = self
+            .core_tx
+            .send(CoreEvent::ActiveSkillsUpdated {
+                skills: active_skills,
+            })
+            .await;
+        let drafts: Vec<SkillDraftView> = self
+            .learn_monitor
+            .pending_drafts()
+            .iter()
+            .map(|draft| learning_runtime::draft_view_redacted(draft, &self.redactor))
+            .collect();
+        let count = drafts.len();
+        let _ = self
+            .core_tx
+            .send(CoreEvent::SkillDraftsUpdated { drafts })
+            .await;
+        let _ = self
+            .core_tx
+            .send(CoreEvent::SkillProposalPending { count })
+            .await;
+        let entries: Vec<SkillEntryView> = match self.skill_store.list() {
+            Ok(entries) => entries
+                .iter()
+                .map(|entry| learning_runtime::entry_view_redacted(entry, &self.redactor))
+                .collect(),
+            Err(err) => {
+                let _ = self
+                    .core_tx
+                    .send(CoreEvent::StatusNotice {
+                        message: learning_runtime::sanitize_and_redact(
+                            &self.redactor,
+                            &format!("error listando habilidades: {err}"),
+                        ),
+                    })
+                    .await;
+                Vec::new()
+            }
+        };
+        let _ = self
+            .core_tx
+            .send(CoreEvent::SkillsListUpdated { skills: entries })
+            .await;
+        let fresh_metrics = SkillMetricsStore::load_from_path(self.skill_metrics.path()).ok();
+        let metrics = fresh_metrics.as_ref().unwrap_or(&self.skill_metrics);
+        if let Ok(snapshot) = compute_snapshot(metrics, &self.learn_monitor) {
+            let _ = self
+                .core_tx
+                .send(CoreEvent::LearnMetricsUpdated(
+                    learning_runtime::metrics_view(snapshot),
+                ))
+                .await;
+        }
     }
 
     pub async fn run_event_loop(
@@ -211,6 +389,14 @@ impl CopilotController {
                 if let Some(next_prompt) = self.queued.pop_front() {
                     self.emit_queue_update().await;
                     if self.handle_slash_command(&next_prompt).await? {
+                        if self
+                            .steered_prompts
+                            .front()
+                            .map(|s| s == &next_prompt)
+                            .unwrap_or(false)
+                        {
+                            self.steered_prompts.pop_front();
+                        }
                         continue;
                     }
                     if let Some(flow_id) = self.attached_flow.clone() {
@@ -253,6 +439,8 @@ impl CopilotController {
                 }
                 UiAction::SteerImmediate(msg) => {
                     if !msg.trim().is_empty() {
+                        self.handle_user_signals(&msg, true).await;
+                        self.steered_prompts.push_front(msg.clone());
                         self.queued.push_front(msg);
                         self.emit_queue_update().await;
                     }
@@ -265,6 +453,9 @@ impl CopilotController {
                 }
                 UiAction::TogglePause => {
                     self.paused = !self.paused;
+                    if self.paused {
+                        self.pause_pending_adjustment = true;
+                    }
                     let _ = self
                         .core_tx
                         .send(CoreEvent::PauseChanged {
@@ -302,6 +493,54 @@ impl CopilotController {
                         .decide_flow(&flow_id, approve, &self.core_tx)
                         .await;
                 }
+                UiAction::ApproveSkillDraft { id, scope } => {
+                    let scope = learning_runtime::scope_from_view(scope);
+                    let now = now_unix_ms();
+                    match approve_draft(
+                        &mut self.learn_monitor,
+                        &mut self.skill_store,
+                        &id,
+                        scope,
+                        now,
+                    ) {
+                        Ok(entry) => {
+                            let msg = format!(
+                                "Habilidad aprobada y activada: {} [{}/{} active={}]",
+                                entry.id,
+                                learning_runtime::scope_str(entry.scope),
+                                learning_runtime::status_str(entry.status),
+                                entry.active
+                            );
+                            self.emit_after_store_change(msg).await;
+                        }
+                        Err(e) => {
+                            self.notice(&format!("error aprobando borrador {id}: {e}"))
+                                .await;
+                        }
+                    }
+                }
+                UiAction::DiscardSkillDraft { id } => {
+                    let now = now_unix_ms();
+                    match discard_draft(&mut self.learn_monitor, &id, now) {
+                        Ok(true) => {
+                            self.emit_learning_updates().await;
+                            self.notice(&format!("Borrador descartado: {id}")).await;
+                        }
+                        Ok(false) => {
+                            self.notice(&format!("borrador '{id}' no encontrado")).await;
+                        }
+                        Err(e) => {
+                            self.notice(&format!("error descartando borrador {id}: {e}"))
+                                .await;
+                        }
+                    }
+                }
+                UiAction::EditSkillDraft { id } => {
+                    self.notice(&format!(
+                        "Edita el borrador {id} con: /skill edit-draft {id} <nuevo texto>"
+                    ))
+                    .await;
+                }
                 UiAction::SwitchTab(_)
                 | UiAction::OpenModal(_)
                 | UiAction::CloseModal
@@ -328,6 +567,7 @@ impl CopilotController {
         match cmd {
             "/pause" => {
                 self.paused = true;
+                self.pause_pending_adjustment = true;
                 let _ = self
                     .core_tx
                     .send(CoreEvent::PauseChanged { paused: true })
@@ -456,10 +696,806 @@ impl CopilotController {
             "/steps" => {
                 self.handle_steps_slash(rest).await;
             }
+            "/skill" => {
+                self.handle_skill_slash(rest).await;
+            }
+            "/learn" => {
+                self.handle_learn_slash(rest).await;
+            }
+            "/verify" => {
+                self.handle_verify_slash(rest).await;
+            }
+            "/reflect" => {
+                self.handle_reflect_slash(rest).await;
+            }
+            "/ruminate" => {
+                self.handle_ruminate_slash(rest).await;
+            }
+            "/meditate" => {
+                self.handle_meditate_slash(rest).await;
+            }
+            "/ratchet" => {
+                self.handle_ratchet_slash(rest).await;
+            }
             _ => return Ok(false),
         }
 
         Ok(true)
+    }
+
+    fn ingest_signal(
+        &mut self,
+        kind: SignalKind,
+        text: &str,
+        high_signal: bool,
+    ) -> Result<Option<SkillProposal>, LearnError> {
+        let ts = now_unix_ms();
+        let seq = self.learn_signal_seq;
+        self.learn_signal_seq = self.learn_signal_seq.saturating_add(1);
+        let signal = learning_runtime::build_friction_signal(
+            &self.redactor,
+            kind,
+            &self.session_id,
+            seq,
+            ts,
+            text,
+            high_signal,
+        );
+        self.learn_monitor.record_signal(signal, ts)
+    }
+
+    async fn handle_user_signals(&mut self, text: &str, steering: bool) {
+        let mut proposals: Vec<SkillProposal> = Vec::new();
+        let mut errors: Vec<String> = Vec::new();
+        let mut metrics_changed = false;
+
+        if steering {
+            let res = self.ingest_signal(SignalKind::SteeringRedirect, text, false);
+            collect_signal_result(res, &mut proposals, &mut errors);
+        }
+        if learning_runtime::looks_like_correction(text) {
+            let res = self.ingest_signal(SignalKind::ExplicitCorrectionHighSignal, text, true);
+            collect_signal_result(res, &mut proposals, &mut errors);
+            let ts = now_unix_ms();
+            self.reload_metrics();
+            match self.skill_metrics.record_intervention(&self.session_id, ts) {
+                Ok(true) => metrics_changed = true,
+                Ok(false) => {}
+                Err(e) => errors.push(e.to_string()),
+            }
+            let active_ids = self.active_skill_ids.clone();
+            for skill_id in active_ids {
+                match self.skill_metrics.record_recorrection(&skill_id, ts) {
+                    Ok(()) => metrics_changed = true,
+                    Err(e) => errors.push(e.to_string()),
+                }
+            }
+        }
+        if self.pause_pending_adjustment {
+            self.pause_pending_adjustment = false;
+            let res = self.ingest_signal(SignalKind::ExplicitPauseAdjustment, text, false);
+            collect_signal_result(res, &mut proposals, &mut errors);
+        }
+
+        if !proposals.is_empty() {
+            self.emit_learning_updates().await;
+            for proposal in &proposals {
+                self.notice(&format!(
+                    "Propuesta de habilidad pendiente: {} ({} sesiones, {} señales)",
+                    proposal.id, proposal.session_count, proposal.signal_count
+                ))
+                .await;
+            }
+        } else if metrics_changed {
+            self.emit_learning_updates().await;
+        }
+        for err in errors {
+            self.notice(&format!("error aprendizaje: {err}")).await;
+        }
+    }
+
+    async fn emit_after_store_change(&mut self, message: String) {
+        if let Err(e) = self.refresh_active_skills() {
+            self.notice(&format!("error refrescando habilidades activas: {e}"))
+                .await;
+        }
+        self.emit_learning_updates().await;
+        self.notice(&message).await;
+    }
+
+    async fn handle_skill_slash(&mut self, rest: &str) {
+        const USAGE: &str = "uso: /skill <list|show <id>|edit <id> <archivo.md>|enable <id>|disable <id>|remove <id>|reset-metrics|approve <draft_id> [project|global|repo-private]|discard <draft_id>|edit-draft <draft_id> <texto>|capture <texto>|trust [approve [confirm]]>";
+        let mut parts = rest.splitn(2, char::is_whitespace);
+        let sub = parts.next().unwrap_or("").trim();
+        let arg = parts.next().unwrap_or("").trim();
+
+        match sub {
+            "list" => match self.skill_store.list() {
+                Ok(entries) => {
+                    let text =
+                        learning_runtime::format_skill_list_redacted(&entries, &self.redactor);
+                    self.notice(&text).await;
+                }
+                Err(e) => self.notice(&format!("error /skill list: {e}")).await,
+            },
+            "show" => {
+                if arg.is_empty() {
+                    self.notice("uso: /skill show <id>").await;
+                    return;
+                }
+                match self.skill_store.get(arg) {
+                    Ok(Some(entry)) => {
+                        let path = self.skill_store.skill_path(entry.scope, &entry.id).ok();
+                        let raw = match path.as_ref() {
+                            Some(path) => {
+                                match learning_runtime::read_skill_file_for_display(
+                                    path,
+                                    &self.redactor,
+                                ) {
+                                    Ok(raw) => Some(raw),
+                                    Err(e) => {
+                                        self.notice(&format!(
+                                            "error leyendo SKILL.md de forma segura: {e}"
+                                        ))
+                                        .await;
+                                        return;
+                                    }
+                                }
+                            }
+                            None => None,
+                        };
+                        let text = learning_runtime::format_skill_detail_redacted(
+                            &entry,
+                            path.as_deref(),
+                            raw.as_deref(),
+                            &self.redactor,
+                        );
+                        self.notice(&text).await;
+                    }
+                    Ok(None) => {
+                        self.notice(&format!("habilidad '{arg}' no encontrada"))
+                            .await
+                    }
+                    Err(e) => self.notice(&format!("error /skill show: {e}")).await,
+                }
+            }
+            "edit" => {
+                let mut ap = arg.splitn(2, char::is_whitespace);
+                let id = ap.next().unwrap_or("").trim();
+                let file = ap.next().unwrap_or("").trim();
+                if id.is_empty() || file.is_empty() {
+                    self.notice("uso: /skill edit <id> <archivo.md>").await;
+                    return;
+                }
+                let path = if Path::new(file).is_absolute() {
+                    PathBuf::from(file)
+                } else {
+                    self.workspace_root.join(file)
+                };
+                let content = match learning_runtime::read_limited_utf8_nofollow(
+                    &path,
+                    learning_runtime::MAX_SKILL_INPUT_BYTES,
+                ) {
+                    Ok(content) => content,
+                    Err(e) => {
+                        self.notice(&format!("error leyendo {}: {e}", path.display()))
+                            .await;
+                        return;
+                    }
+                };
+                match self.skill_store.edit(id, &content) {
+                    Ok(entry) => {
+                        let msg = format!(
+                            "Habilidad editada: {} [{}/{} active={}]",
+                            entry.id,
+                            learning_runtime::scope_str(entry.scope),
+                            learning_runtime::status_str(entry.status),
+                            entry.active
+                        );
+                        self.emit_after_store_change(msg).await;
+                    }
+                    Err(e) => self.notice(&format!("error /skill edit: {e}")).await,
+                }
+            }
+            "enable" | "disable" => {
+                if arg.is_empty() {
+                    self.notice(&format!("uso: /skill {sub} <id>")).await;
+                    return;
+                }
+                let enabled = sub == "enable";
+                match self.skill_store.set_enabled(arg, enabled) {
+                    Ok(entry) => {
+                        if !enabled {
+                            if let Err(e) = self.learn_monitor.forget_approved_for_skill(&entry.id)
+                            {
+                                self.notice(&format!("error liberando firma aprobada: {e}"))
+                                    .await;
+                            }
+                        }
+                        let msg = format!(
+                            "Habilidad {}: {} [{}/{} active={}]",
+                            if enabled {
+                                "habilitada"
+                            } else {
+                                "deshabilitada"
+                            },
+                            entry.id,
+                            learning_runtime::scope_str(entry.scope),
+                            learning_runtime::status_str(entry.status),
+                            entry.active
+                        );
+                        self.emit_after_store_change(msg).await;
+                    }
+                    Err(e) => self.notice(&format!("error /skill {sub}: {e}")).await,
+                }
+            }
+            "remove" => {
+                if arg.is_empty() {
+                    self.notice("uso: /skill remove <id>").await;
+                    return;
+                }
+                match self.skill_store.remove(arg) {
+                    Ok(true) => {
+                        if let Err(e) = self.learn_monitor.forget_approved_for_skill(arg) {
+                            self.notice(&format!("error liberando firma aprobada: {e}"))
+                                .await;
+                        }
+                        let msg = format!("Habilidad eliminada: {arg}");
+                        self.emit_after_store_change(msg).await;
+                    }
+                    Ok(false) => {
+                        self.notice(&format!("habilidad '{arg}' no encontrada"))
+                            .await
+                    }
+                    Err(e) => self.notice(&format!("error /skill remove: {e}")).await,
+                }
+            }
+            "approve" => {
+                let mut ap = arg.splitn(2, char::is_whitespace);
+                let draft_id = ap.next().unwrap_or("").trim();
+                let scope_raw = ap.next().unwrap_or("").trim();
+                if draft_id.is_empty() {
+                    self.notice("uso: /skill approve <draft_id> [project|global|repo-private]")
+                        .await;
+                    return;
+                }
+                let scope = if scope_raw.is_empty() {
+                    SkillScope::Project
+                } else {
+                    match learning_runtime::parse_skill_scope(scope_raw) {
+                        Ok(scope) => scope,
+                        Err(e) => {
+                            self.notice(&format!("error /skill approve: {e}")).await;
+                            return;
+                        }
+                    }
+                };
+                let now = now_unix_ms();
+                match approve_draft(
+                    &mut self.learn_monitor,
+                    &mut self.skill_store,
+                    draft_id,
+                    scope,
+                    now,
+                ) {
+                    Ok(entry) => {
+                        let msg = format!(
+                            "Habilidad aprobada y activada: {} [{}/{} active={}]",
+                            entry.id,
+                            learning_runtime::scope_str(entry.scope),
+                            learning_runtime::status_str(entry.status),
+                            entry.active
+                        );
+                        self.emit_after_store_change(msg).await;
+                    }
+                    Err(e) => self.notice(&format!("error /skill approve: {e}")).await,
+                }
+            }
+            "discard" => {
+                if arg.is_empty() {
+                    self.notice("uso: /skill discard <draft_id>").await;
+                    return;
+                }
+                let now = now_unix_ms();
+                match discard_draft(&mut self.learn_monitor, arg, now) {
+                    Ok(true) => {
+                        self.emit_learning_updates().await;
+                        self.notice(&format!("Borrador descartado: {arg}")).await;
+                    }
+                    Ok(false) => {
+                        self.notice(&format!("borrador '{arg}' no encontrado"))
+                            .await
+                    }
+                    Err(e) => self.notice(&format!("error /skill discard: {e}")).await,
+                }
+            }
+            "edit-draft" => {
+                let mut ap = arg.splitn(2, char::is_whitespace);
+                let draft_id = ap.next().unwrap_or("").trim();
+                let text = ap.next().unwrap_or("").trim();
+                if draft_id.is_empty() || text.is_empty() {
+                    self.notice("uso: /skill edit-draft <draft_id> <nuevo texto>")
+                        .await;
+                    return;
+                }
+                let edit = DraftEdit {
+                    proposed_rule: Some(text.to_string()),
+                    ..DraftEdit::default()
+                };
+                let now = now_unix_ms();
+                match edit_draft(&mut self.learn_monitor, draft_id, edit, now) {
+                    Ok(draft) => {
+                        self.emit_learning_updates().await;
+                        self.notice(&format!(
+                            "Borrador {} actualizado (sin activar): {}",
+                            draft.id, draft.proposed_rule
+                        ))
+                        .await;
+                    }
+                    Err(e) => self.notice(&format!("error /skill edit-draft: {e}")).await,
+                }
+            }
+            "capture" => {
+                if arg.is_empty() {
+                    self.notice("uso: /skill capture <texto>").await;
+                    return;
+                }
+                let now = now_unix_ms();
+                let seq = self.learn_signal_seq;
+                self.learn_signal_seq = self.learn_signal_seq.saturating_add(1);
+                let current = learning_runtime::build_friction_signal(
+                    &self.redactor,
+                    SignalKind::ExplicitCorrectionHighSignal,
+                    &self.session_id,
+                    seq,
+                    now,
+                    arg,
+                    true,
+                );
+                let target_id = brisa_learn::proposal_id(&current.signature);
+                let manual = learning_runtime::build_friction_signal(
+                    &self.redactor,
+                    SignalKind::ExplicitCorrectionHighSignal,
+                    "manual-capture",
+                    1,
+                    now,
+                    arg,
+                    true,
+                );
+                match self.learn_monitor.observe(&[current, manual], now) {
+                    Ok(created) => {
+                        self.emit_learning_updates().await;
+                        if created.is_empty() {
+                            let pending = self
+                                .learn_monitor
+                                .pending_proposals()
+                                .iter()
+                                .any(|proposal| proposal.id == target_id);
+                            if pending {
+                                self.notice(&format!(
+                                    "Propuesta de habilidad pendiente: {target_id}"
+                                ))
+                                .await;
+                            } else {
+                                self.notice(
+                                    "Sin propuesta nueva (cooldown activo o señal insuficiente).",
+                                )
+                                .await;
+                            }
+                        } else {
+                            for proposal in created {
+                                self.notice(&format!(
+                                    "Propuesta de habilidad pendiente: {} ({} sesiones, {} señales)",
+                                    proposal.id, proposal.session_count, proposal.signal_count
+                                ))
+                                .await;
+                            }
+                        }
+                    }
+                    Err(e) => self.notice(&format!("error /skill capture: {e}")).await,
+                }
+            }
+            "reset-metrics" => {
+                self.reload_metrics();
+                match self.skill_metrics.reset_metrics() {
+                    Ok(()) => {
+                        self.emit_learning_updates().await;
+                        self.notice("Metricas de habilidades reiniciadas.").await;
+                    }
+                    Err(e) => {
+                        self.notice(&format!("error /skill reset-metrics: {e}"))
+                            .await
+                    }
+                }
+            }
+            "trust" => {
+                let tokens: Vec<&str> = arg.split_whitespace().collect();
+                let approve = matches!(tokens.first(), Some(&"approve"));
+                let confirm_token = match tokens.as_slice() {
+                    [] => None,
+                    ["approve"] => None,
+                    ["approve", token] if !matches!(*token, "confirm" | "--confirm") => {
+                        Some((*token).to_string())
+                    }
+                    ["approve", "confirm" | "--confirm", token] => Some((*token).to_string()),
+                    _ => {
+                        self.notice("uso: /skill trust [approve <token>]").await;
+                        return;
+                    }
+                };
+                if !tokens.is_empty() && !approve {
+                    self.notice("uso: /skill trust [approve <token>]").await;
+                    return;
+                }
+                if !approve {
+                    match learning_runtime::trust_preview(&self.skill_store, &self.redactor) {
+                        Ok(preview) => self.notice(&preview.text).await,
+                        Err(e) => self.notice(&format!("error /skill trust: {e}")).await,
+                    }
+                } else if let Some(token) = confirm_token {
+                    match self.skill_store.approve_trust_checked(&token) {
+                        Ok(applied) => {
+                            let msg = if applied.is_empty() {
+                                "Confianza del proyecto actualizada sin cambios.".to_string()
+                            } else {
+                                format!(
+                                    "Confianza del proyecto aprobada ({} cambio(s)).",
+                                    applied.total()
+                                )
+                            };
+                            self.emit_after_store_change(msg).await;
+                        }
+                        Err(e) => {
+                            self.notice(&format!("error /skill trust approve: {e}"))
+                                .await
+                        }
+                    }
+                } else {
+                    match learning_runtime::trust_preview(&self.skill_store, &self.redactor) {
+                        Ok(preview) => {
+                            self.notice(&format!(
+                                "{}\nSin confirmacion no se aplicaron cambios. Confirma con: /skill trust approve {}",
+                                preview.text, preview.token
+                            ))
+                            .await;
+                        }
+                        Err(e) => self.notice(&format!("error /skill trust: {e}")).await,
+                    }
+                }
+            }
+            "" => self.notice(USAGE).await,
+            other => {
+                self.notice(&format!(
+                    "error /skill: subcomando desconocido '{other}'\n{USAGE}"
+                ))
+                .await;
+            }
+        }
+    }
+
+    async fn handle_learn_slash(&mut self, rest: &str) {
+        match rest.trim() {
+            "status" => {
+                self.reload_metrics();
+                match compute_snapshot(&self.skill_metrics, &self.learn_monitor) {
+                    Ok(snapshot) => {
+                        let pending: Vec<String> = self
+                            .learn_monitor
+                            .pending_drafts()
+                            .into_iter()
+                            .map(|draft| draft.id)
+                            .collect();
+                        let text = learning_runtime::format_learn_status_redacted(
+                            &snapshot,
+                            &pending,
+                            &self.redactor,
+                        );
+                        self.notice(&text).await;
+                    }
+                    Err(e) => self.notice(&format!("error /learn status: {e}")).await,
+                }
+            }
+            "scan" => {
+                let sessions_dir = self.session_mgr.sessions_dir.clone();
+                let now = now_unix_ms();
+                match self
+                    .learn_monitor
+                    .scan_sessions_and_record(&sessions_dir, now)
+                {
+                    Ok(created) => {
+                        let pending = self.learn_monitor.pending_drafts().len();
+                        self.emit_learning_updates().await;
+                        self.notice(&format!(
+                            "Escaneo de aprendizaje: {} propuesta(s) nueva(s), {} borrador(es) pendiente(s).",
+                            created.len(),
+                            pending
+                        ))
+                        .await;
+                        for proposal in created {
+                            self.notice(&format!(
+                                "Propuesta de habilidad pendiente: {} ({} sesiones, {} señales)",
+                                proposal.id, proposal.session_count, proposal.signal_count
+                            ))
+                            .await;
+                        }
+                    }
+                    Err(e) => self.notice(&format!("error /learn scan: {e}")).await,
+                }
+            }
+            "reset" => match self.learn_monitor.reset() {
+                Ok(()) => {
+                    self.emit_learning_updates().await;
+                    self.notice("Estado de aprendizaje del proyecto reiniciado.")
+                        .await;
+                }
+                Err(e) => self.notice(&format!("error /learn reset: {e}")).await,
+            },
+            "" => self.notice("uso: /learn <status|scan|reset>").await,
+            other => {
+                self.notice(&format!(
+                    "error /learn: subcomando desconocido '{other}'\nuso: /learn <status|scan|reset>"
+                ))
+                .await;
+            }
+        }
+    }
+
+    async fn handle_verify_slash(&mut self, rest: &str) {
+        const USAGE: &str =
+            "uso: /verify <list|maintain [<id>]|doctor <id>|pin <id> [confirm <token>]>";
+        let mut parts = rest.splitn(2, char::is_whitespace);
+        let sub = parts.next().unwrap_or("").trim();
+        let arg = parts.next().unwrap_or("").trim();
+        match sub {
+            "list" => {
+                if !arg.is_empty() {
+                    self.notice("uso: /verify list").await;
+                    return;
+                }
+                match learning_runtime::format_verify_list_redacted(
+                    &self.workspace_root,
+                    &self.skill_store,
+                    &self.redactor,
+                ) {
+                    Ok(text) => self.notice(&text).await,
+                    Err(e) => self.notice(&format!("error /verify list: {e}")).await,
+                }
+            }
+            "maintain" => {
+                let target = if arg.is_empty() { None } else { Some(arg) };
+                match learning_runtime::format_verify_maintain_redacted(
+                    &self.workspace_root,
+                    target,
+                    &self.redactor,
+                ) {
+                    Ok(text) => self.notice(&text).await,
+                    Err(e) => self.notice(&format!("error /verify maintain: {e}")).await,
+                }
+            }
+            "doctor" => {
+                if arg.is_empty() {
+                    self.notice("uso: /verify doctor <id>").await;
+                    return;
+                }
+                match learning_runtime::verify_doctor_output(
+                    &self.workspace_root,
+                    &self.skill_store,
+                    &self.redactor,
+                    arg,
+                ) {
+                    Ok(text) => self.notice(&text).await,
+                    Err(e) => self.notice(&format!("error /verify doctor: {e}")).await,
+                }
+            }
+            "pin" => {
+                const PIN_USAGE: &str = "uso: /verify pin <id> [confirm <token>]";
+                let tokens: Vec<&str> = arg.split_whitespace().collect();
+                let (id, confirm_token) = match tokens.as_slice() {
+                    [id] => (*id, None),
+                    [id, "confirm" | "--confirm", token] => (*id, Some((*token).to_string())),
+                    _ => {
+                        self.notice(PIN_USAGE).await;
+                        return;
+                    }
+                };
+                if id.is_empty() {
+                    self.notice(PIN_USAGE).await;
+                    return;
+                }
+                if let Some(token) = confirm_token {
+                    match learning_runtime::pin_verify_skill_workspace_checked(
+                        &self.workspace_root,
+                        &mut self.skill_store,
+                        &self.redactor,
+                        id,
+                        &token,
+                    ) {
+                        Ok(message) => self.emit_after_store_change(message).await,
+                        Err(e) => self.notice(&format!("error /verify pin: {e}")).await,
+                    }
+                    return;
+                }
+                match learning_runtime::verify_pin_preview(
+                    &self.workspace_root,
+                    &self.skill_store,
+                    &self.redactor,
+                    id,
+                ) {
+                    Ok(preview) => {
+                        self.notice(&format!(
+                            "{}\nSin confirmacion no se modifico el pin. Confirma con: /verify pin {id} confirm {}",
+                            preview.text, preview.token
+                        ))
+                        .await;
+                    }
+                    Err(e) => self.notice(&format!("error /verify pin: {e}")).await,
+                }
+            }
+            "" => self.notice(USAGE).await,
+            other => {
+                self.notice(&format!(
+                    "error /verify: subcomando desconocido '{other}'\n{USAGE}"
+                ))
+                .await;
+            }
+        }
+    }
+
+    async fn handle_reflect_slash(&mut self, rest: &str) {
+        let text = rest.trim();
+        if text.is_empty() {
+            self.notice("uso: /reflect <texto>").await;
+            return;
+        }
+        let now = now_unix_ms();
+        let seq = self.learn_signal_seq;
+        self.learn_signal_seq = self.learn_signal_seq.saturating_add(1);
+        let signal = learning_runtime::build_friction_signal(
+            &self.redactor,
+            SignalKind::ExplicitCorrectionHighSignal,
+            &self.session_id,
+            seq,
+            now,
+            text,
+            true,
+        );
+        match self.memory_store.reflect(&[signal], now, &self.redactor) {
+            Ok(notes) => {
+                let msg = format!(
+                    "Reflect: {}",
+                    learning_runtime::format_memory_notes_touched(&notes, &self.redactor)
+                );
+                self.notice(&msg).await;
+            }
+            Err(e) => self.notice(&format!("error /reflect: {e}")).await,
+        }
+    }
+
+    async fn handle_ruminate_slash(&mut self, rest: &str) {
+        if !rest.trim().is_empty() {
+            self.notice("uso: /ruminate").await;
+            return;
+        }
+        let sessions_dir = self.session_mgr.sessions_dir.clone();
+        let now = now_unix_ms();
+        match self
+            .memory_store
+            .ruminate(&sessions_dir, now, DEFAULT_WINDOW_DAYS, &self.redactor)
+        {
+            Ok(notes) => {
+                let msg = format!(
+                    "Ruminate: {}",
+                    learning_runtime::format_memory_notes_touched(&notes, &self.redactor)
+                );
+                self.notice(&msg).await;
+            }
+            Err(e) => self.notice(&format!("error /ruminate: {e}")).await,
+        }
+    }
+
+    async fn handle_meditate_slash(&mut self, rest: &str) {
+        if !rest.trim().is_empty() {
+            self.notice("uso: /meditate").await;
+            return;
+        }
+        let active = match self.skill_store.active_for_injection() {
+            Ok(active) => active,
+            Err(e) => {
+                self.notice(&format!("error /meditate: {e}")).await;
+                return;
+            }
+        };
+        let now = now_unix_ms();
+        match self.memory_store.meditate(&active, now, &self.redactor) {
+            Ok(report) => {
+                let text = learning_runtime::format_meditation_report(&report, &self.redactor);
+                self.notice(&text).await;
+            }
+            Err(e) => self.notice(&format!("error /meditate: {e}")).await,
+        }
+    }
+
+    async fn handle_ratchet_slash(&mut self, rest: &str) {
+        const USAGE: &str = "uso: /ratchet <propose <firma> :: <regla> [--non-mechanizable]|list|approve <id>|reject <id>>";
+        let mut parts = rest.splitn(2, char::is_whitespace);
+        let sub = parts.next().unwrap_or("").trim();
+        let arg = parts.next().unwrap_or("").trim();
+        match sub {
+            "propose" => {
+                if arg.is_empty() {
+                    self.notice(USAGE).await;
+                    return;
+                }
+                let mut body = arg;
+                let mut mechanizable = true;
+                if let Some(stripped) = body.strip_suffix("--non-mechanizable") {
+                    mechanizable = false;
+                    body = stripped.trim_end();
+                }
+                let Some((signature_raw, rule_raw)) = body.split_once("::") else {
+                    self.notice(USAGE).await;
+                    return;
+                };
+                let signature = signature_raw.trim();
+                let proposed_rule = rule_raw.trim();
+                if signature.is_empty() || proposed_rule.is_empty() {
+                    self.notice(USAGE).await;
+                    return;
+                }
+                let now = now_unix_ms();
+                let mut trigger = RatchetTrigger::new(
+                    signature,
+                    signature,
+                    proposed_rule,
+                    format!("Fricción recurrente: {signature}"),
+                    mechanizable,
+                );
+                trigger.created_at_ms = now;
+                match self.ratchet.propose(&trigger) {
+                    Ok(proposals) => {
+                        let text =
+                            learning_runtime::format_ratchet_proposals(&proposals, &self.redactor);
+                        self.notice(&text).await;
+                    }
+                    Err(e) => self.notice(&format!("error /ratchet propose: {e}")).await,
+                }
+            }
+            "list" => {
+                if !arg.is_empty() {
+                    self.notice("uso: /ratchet list").await;
+                    return;
+                }
+                let text = learning_runtime::format_ratchet_list(&self.ratchet, &self.redactor);
+                self.notice(&text).await;
+            }
+            "approve" | "reject" => {
+                if arg.is_empty() || arg.split_whitespace().count() != 1 {
+                    self.notice(&format!("uso: /ratchet {sub} <id>")).await;
+                    return;
+                }
+                let now = now_unix_ms();
+                let result = if sub == "approve" {
+                    self.ratchet.approve(arg, now)
+                } else {
+                    self.ratchet.reject(arg, now)
+                };
+                match result {
+                    Ok(decision) => {
+                        let text =
+                            learning_runtime::format_ratchet_decision(&decision, &self.redactor);
+                        self.notice(&text).await;
+                    }
+                    Err(e) => self.notice(&format!("error /ratchet {sub}: {e}")).await,
+                }
+            }
+            "" => self.notice(USAGE).await,
+            other => {
+                self.notice(&format!(
+                    "error /ratchet: subcomando desconocido '{other}'\n{USAGE}"
+                ))
+                .await;
+            }
+        }
     }
 
     async fn handle_tdd_slash(&mut self, rest: &str) {
@@ -634,6 +1670,16 @@ impl CopilotController {
         prompt: String,
         ui_rx: &mut mpsc::Receiver<UiAction>,
     ) -> Result<bool, String> {
+        let already_signaled = self
+            .steered_prompts
+            .front()
+            .map(|s| s == &prompt)
+            .unwrap_or(false);
+        if already_signaled {
+            self.steered_prompts.pop_front();
+        } else {
+            self.handle_user_signals(&prompt, false).await;
+        }
         self.req
             .stable_messages
             .push(CanonicalMessage::user_text(&prompt));
@@ -681,6 +1727,12 @@ impl CopilotController {
                         self.queued.push_back(m);
                         self.emit_queue_update().await;
                     }
+                    UiAction::SteerImmediate(m) if !m.trim().is_empty() => {
+                        self.handle_user_signals(&m, true).await;
+                        self.steered_prompts.push_front(m.clone());
+                        self.queued.push_front(m);
+                        self.emit_queue_update().await;
+                    }
                     _ => {}
                 }
             }
@@ -720,6 +1772,9 @@ impl CopilotController {
                                 }
                                 Some(UiAction::TogglePause) => {
                                     self.paused = !self.paused;
+                                    if self.paused {
+                                        self.pause_pending_adjustment = true;
+                                    }
                                     let _ = self.core_tx.send(CoreEvent::PauseChanged { paused: self.paused }).await;
                                 }
                                 Some(UiAction::SubmitOrQueue(m)) => {
@@ -843,6 +1898,7 @@ impl CopilotController {
             }
 
             if let Some(steer_text) = steered_msg {
+                self.handle_user_signals(&steer_text, true).await;
                 let mut skipped_tools = 0usize;
                 let moved_to_bg = Vec::new();
                 if !invocations.is_empty() {
@@ -1322,11 +2378,27 @@ impl CopilotController {
     }
 
     async fn notice(&self, message: &str) {
+        let safe = learning_runtime::sanitize_and_redact(&self.redactor, message);
+        let safe = if self.session_id.is_empty() {
+            safe
+        } else {
+            safe.replace(&self.session_id, "[session]")
+        };
         let _ = self
             .core_tx
-            .send(CoreEvent::StatusNotice {
-                message: message.to_string(),
-            })
+            .send(CoreEvent::StatusNotice { message: safe })
             .await;
+    }
+}
+
+fn collect_signal_result(
+    result: Result<Option<SkillProposal>, LearnError>,
+    proposals: &mut Vec<SkillProposal>,
+    errors: &mut Vec<String>,
+) {
+    match result {
+        Ok(Some(proposal)) => proposals.push(proposal),
+        Ok(None) => {}
+        Err(err) => errors.push(err.to_string()),
     }
 }

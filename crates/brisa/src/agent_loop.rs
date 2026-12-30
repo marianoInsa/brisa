@@ -37,7 +37,13 @@ pub fn execute_run(opts: RunOptions) -> ExitCode {
     match rt.block_on(run_async(opts)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            let clean_err = Redactor::ephemeral().map(|r| r.redact(&err)).unwrap_or(err);
+            let redactor = data_dir()
+                .ok()
+                .filter(|dir| verify_private_permissions(dir).is_ok())
+                .and_then(|dir| Redactor::load_or_create(&dir).ok())
+                .or_else(|| Redactor::ephemeral().ok())
+                .unwrap_or_else(|| Redactor::from_key([0u8; 32]));
+            let clean_err = crate::learning_runtime::sanitize_and_redact(&redactor, &err);
             eprintln!("error: {clean_err}");
             ExitCode::FAILURE
         }
@@ -47,8 +53,15 @@ pub fn execute_run(opts: RunOptions) -> ExitCode {
 async fn run_async(opts: RunOptions) -> Result<(), String> {
     let workspace_root = std::env::current_dir().map_err(|e| format!("cwd: {e}"))?;
     let brisa_data_dir = data_dir().map_err(|e| e.to_string())?;
+    crate::learning_runtime::verify_private_data_dir(&brisa_data_dir)?;
     let mut redactor = Redactor::load_or_create(&brisa_data_dir).map_err(|e| e.to_string())?;
-    verify_private_permissions(&brisa_data_dir).map_err(|e| e.to_string())?;
+    verify_private_permissions(&brisa_data_dir).map_err(|e| {
+        format!(
+            "directorio de datos inseguro ({}): {e}",
+            brisa_data_dir.display()
+        )
+    })?;
+    crate::learning_runtime::prepare_private_project_dir(&brisa_data_dir, &workspace_root)?;
 
     let session_mgr = SessionManager::for_workspace(brisa_data_dir.clone(), &workspace_root)
         .map_err(|e| e.to_string())?;
@@ -129,6 +142,30 @@ async fn run_async(opts: RunOptions) -> Result<(), String> {
         &redactor,
     )?;
 
+    let mut learning = crate::learning_runtime::build_learning_components(
+        &workspace_root,
+        &brisa_data_dir,
+        redactor.clone(),
+    )
+    .map_err(|e| crate::learning_runtime::sanitize_and_redact(&redactor, &e.to_string()))?;
+    let active_skills = learning
+        .store
+        .active_for_injection()
+        .map_err(|e| crate::learning_runtime::sanitize_and_redact(&redactor, &e.to_string()))?;
+    let active_skill_ids: Vec<String> = active_skills
+        .iter()
+        .map(|skill| crate::learning_runtime::sanitize_and_redact(&redactor, &skill.id))
+        .collect();
+    let now = now_unix_ms();
+    learning
+        .metrics
+        .record_session_with_skills(&session_id, &active_skill_ids, now)
+        .map_err(|e| crate::learning_runtime::sanitize_and_redact(&redactor, &e.to_string()))?;
+    learning
+        .metrics
+        .evaluate_lifecycle(now)
+        .map_err(|e| crate::learning_runtime::sanitize_and_redact(&redactor, &e.to_string()))?;
+
     if let Some((target_family, target_model_opt)) = opts.handoff_target.clone() {
         let pkg = build_handoff_package(&history, family, target_family, |s| redactor.redact(s));
         let new_model = target_model_opt.unwrap_or_else(|| default_model_for(target_family).into());
@@ -195,11 +232,16 @@ async fn run_async(opts: RunOptions) -> Result<(), String> {
         })
         .collect();
 
+    let base_system_prompt = format!(
+        "Eres Brisa, un agente de ingeniería en terminal. Nonce de contexto no confiable: <brisa_ctx_{}>.",
+        nonce.as_str()
+    );
     let mut req = CanonicalRequest::new(
         &model,
-        format!(
-            "Eres Brisa, un agente de ingeniería en terminal. Nonce de contexto no confiable: <brisa_ctx_{}>.",
-            nonce.as_str()
+        crate::learning_runtime::compose_system_prompt_redacted(
+            &base_system_prompt,
+            &active_skills,
+            &redactor,
         ),
     );
     req.tools = tool_specs;
@@ -421,7 +463,7 @@ async fn run_async(opts: RunOptions) -> Result<(), String> {
             tool_ms: total_tool_ms,
             turn_ms,
             interventions: 0,
-            active_skills: Vec::new(),
+            active_skills: active_skill_ids,
             estimated_cost_usd: est_cost,
         },
     )

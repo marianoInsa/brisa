@@ -89,6 +89,60 @@ pub fn handle_key_event(state: &mut AppState, key: KeyEvent) -> Option<UiAction>
             state.dirty = true;
             return Some(UiAction::CycleHddProfile);
         }
+        if state.modal == ActiveModal::Skills {
+            match key.code {
+                KeyCode::Tab => {
+                    state.skill_scope = state.skill_scope.cycle();
+                    state.dirty = true;
+                    return None;
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    if !state.skill_drafts.is_empty()
+                        && state.selected_draft < state.skill_drafts.len() - 1
+                    {
+                        state.selected_draft += 1;
+                        state.dirty = true;
+                    }
+                    return None;
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    if !state.skill_drafts.is_empty() && state.selected_draft > 0 {
+                        state.selected_draft = state
+                            .selected_draft
+                            .min(state.skill_drafts.len() - 1)
+                            .saturating_sub(1);
+                        state.dirty = true;
+                    }
+                    return None;
+                }
+                KeyCode::Char('a') => {
+                    if let Some(draft) = state.skill_drafts.get(state.selected_draft) {
+                        return Some(UiAction::ApproveSkillDraft {
+                            id: draft.id.clone(),
+                            scope: state.skill_scope,
+                        });
+                    }
+                    return None;
+                }
+                KeyCode::Char('d') => {
+                    if let Some(draft) = state.skill_drafts.get(state.selected_draft) {
+                        return Some(UiAction::DiscardSkillDraft {
+                            id: draft.id.clone(),
+                        });
+                    }
+                    return None;
+                }
+                KeyCode::Char('e') => {
+                    if let Some(draft) = state.skill_drafts.get(state.selected_draft) {
+                        return Some(UiAction::EditSkillDraft {
+                            id: draft.id.clone(),
+                        });
+                    }
+                    return None;
+                }
+                _ => {}
+            }
+        }
         return None;
     }
 

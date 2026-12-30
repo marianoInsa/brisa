@@ -51,6 +51,10 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Ok(Command::Skill(cmd)) => brisa::learning_runtime::execute_skill_command(cmd),
+        Ok(Command::Learn(cmd)) => brisa::learning_runtime::execute_learn_command(cmd),
+        Ok(Command::Verify(cmd)) => brisa::learning_runtime::execute_verify_command(cmd),
+        Ok(Command::Memory(cmd)) => brisa::learning_runtime::execute_memory_command(cmd),
         Ok(Command::Run(opts)) => {
             let _ = (
                 MAX_EVENT_DEPTH,
