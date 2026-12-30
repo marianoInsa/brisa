@@ -2,14 +2,23 @@
 
 pub mod anti_cheat;
 pub mod glob;
+pub mod holdout;
 pub mod inline_rust;
 pub mod manifest;
+pub mod mutation;
 pub mod policy;
 pub mod runner;
 pub mod sandbox;
 pub mod state;
 
+pub use holdout::{
+    run_holdout_verification, HoldoutIsolationGate, HoldoutStore, HoldoutTestFile, HoldoutVerdict,
+};
 pub use manifest::{ManifestViolation, TestLockManifest, ViolationKind};
+pub use mutation::{
+    apply_two_room_and_mutation, generate_diff_scoped_mutants, run_mutation_lite, DiffHunk,
+    MutantCandidate, MutantKind, MutantRunStatus, MutationReport,
+};
 pub use policy::{SharedTddWriteGate, TddWriteGatePolicy};
 pub use runner::{RunnerKind, TestRunVerdict};
 pub use state::{PhaseKind, TddSession};
