@@ -194,6 +194,61 @@ fn subprocess_env_strips_api_keys_in_real_child() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn ensure_private_dir_rejects_files_and_symlinks_and_hardens_real_dirs() {
+    use brisa_core::platform::{ensure_private_dir, PlatformError};
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let root = TempDirGuard::new("private-dir");
+
+    // Archivo regular: error sin cambiar permisos.
+    let file = root.0.join("regular");
+    fs::write(&file, "x").unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(matches!(
+        ensure_private_dir(&file),
+        Err(PlatformError::InvalidPath(_))
+    ));
+    let mode = fs::symlink_metadata(&file).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o644);
+
+    // Symlink a directorio: error y no toca permisos del objetivo.
+    let target = root.0.join("target");
+    fs::create_dir(&target).unwrap();
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+    let link = root.0.join("link-dir");
+    symlink(&target, &link).unwrap();
+    assert!(matches!(
+        ensure_private_dir(&link),
+        Err(PlatformError::InsecurePermissions(_))
+    ));
+    let mode = fs::symlink_metadata(&target).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o755);
+
+    // Symlink roto: error.
+    let broken = root.0.join("broken");
+    symlink(root.0.join("missing"), &broken).unwrap();
+    assert!(matches!(
+        ensure_private_dir(&broken),
+        Err(PlatformError::InsecurePermissions(_))
+    ));
+
+    // Directorio real existente amplio: se ajusta a 0700.
+    let wide = root.0.join("wide");
+    fs::create_dir(&wide).unwrap();
+    fs::set_permissions(&wide, fs::Permissions::from_mode(0o755)).unwrap();
+    ensure_private_dir(&wide).unwrap();
+    let mode = fs::symlink_metadata(&wide).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o700);
+
+    // Directorio nuevo: nace 0700.
+    let fresh = root.0.join("nested").join("fresh");
+    ensure_private_dir(&fresh).unwrap();
+    let mode = fs::symlink_metadata(&fresh).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o700);
+}
+
 #[test]
 fn redactor_key_enforces_strict_permissions_and_hmac() {
     let data = TempDirGuard::new("redact");

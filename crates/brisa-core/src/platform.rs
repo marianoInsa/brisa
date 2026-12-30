@@ -277,14 +277,49 @@ fn apply_windows_private_dacl(path: &Path, is_dir: bool) -> Result<(), PlatformE
 
 /// Crea un directorio privado (`0700` en Unix; DACL NTFS exclusiva en Windows).
 pub fn ensure_private_dir(path: &Path) -> Result<(), PlatformError> {
-    fs::create_dir_all(path)?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        // `mode(0700)` se aplica al crear el directorio, evitando la ventana en la que
+        // otro hilo/proceso podría observar permisos por defecto antes del chmod.
+        if let Err(err) = fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(path)
+        {
+            if err.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(err.into());
+            }
+        }
+        let meta = fs::symlink_metadata(path)?;
+        if meta.file_type().is_symlink() {
+            return Err(PlatformError::InsecurePermissions(format!(
+                "{} es un symlink",
+                path.display()
+            )));
+        }
+        if !meta.file_type().is_dir() {
+            return Err(PlatformError::InvalidPath(
+                "directorio privado no es un directorio seguro",
+            ));
+        }
         fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
     }
     #[cfg(windows)]
     {
+        fs::create_dir_all(path)?;
+        let meta = fs::symlink_metadata(path)?;
+        if meta.file_type().is_symlink() {
+            return Err(PlatformError::InsecurePermissions(format!(
+                "{} es un symlink",
+                path.display()
+            )));
+        }
+        if !meta.file_type().is_dir() {
+            return Err(PlatformError::InvalidPath(
+                "directorio privado no es un directorio seguro",
+            ));
+        }
         apply_windows_private_dacl(path, true)?;
     }
     Ok(())
