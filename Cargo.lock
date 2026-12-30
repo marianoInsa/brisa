@@ -26,6 +26,10 @@ dependencies = [
  "brisa-learn",
  "brisa-llm",
  "brisa-tui",
+ "bytes",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "serde_json",
  "tokio",
 ]
