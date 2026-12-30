@@ -41,10 +41,12 @@ dependencies = [
 name = "brisa-core"
 version = "0.1.0"
 dependencies = [
+ "getrandom",
  "landlock",
  "serde",
  "serde_json",
  "sha2",
+ "tokio",
 ]
 
 [[package]]

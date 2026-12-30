@@ -2,4 +2,5 @@
 
 pub mod events;
 pub mod platform;
+pub mod security;
 pub mod tdd;

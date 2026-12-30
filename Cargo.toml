@@ -16,7 +16,8 @@ rust-version = "1.82"
 publish = false
 
 [workspace.dependencies]
-tokio = { version = "1", default-features = false, features = ["rt", "net", "io-util", "sync", "time", "macros", "signal"] }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "io-util", "sync", "time", "macros", "signal", "process"] }
+getrandom = "0.2"
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 sha2 = { version = "0.10", default-features = false, features = ["std"] }
