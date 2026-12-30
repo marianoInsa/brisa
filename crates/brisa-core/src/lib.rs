@@ -1,6 +1,7 @@
 //! Núcleo de dominio, abstracción de plataforma y bus de eventos de Brisa.
 
 pub mod context;
+pub mod design;
 pub mod events;
 pub mod feedback;
 pub mod platform;
