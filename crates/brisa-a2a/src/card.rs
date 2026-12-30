@@ -8,39 +8,7 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// Presupuesto máximo para `EvidenceArtifact` serializado (`OPT-017`).
-pub const MAX_EVIDENCE_ARTIFACT_BYTES: usize = 16 * 1024;
-
-/// Roles declarativos de la Fábrica Autónoma (`ADR-006` adenda `ADR-010`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FactoryRole {
-    Coordinator,
-    Intake,
-    Scout,
-    Explorer,
-    Implementer,
-    TestAuthor,
-    Verifier,
-    AdversarialReviewer,
-    Cleanup,
-}
-
-impl FactoryRole {
-    /// Indica si el rol tiene permiso de escritura sobre código fuente del proyecto.
-    /// `Coordinator`, `Intake`, `Scout`, `Explorer`, `Verifier` y `AdversarialReviewer` nunca escriben código.
-    pub const fn can_write_source(self) -> bool {
-        matches!(self, Self::Implementer | Self::TestAuthor | Self::Cleanup)
-    }
-
-    /// Indica si el rol es estrictamente de solo lectura sobre el workspace.
-    pub const fn is_read_only(self) -> bool {
-        matches!(
-            self,
-            Self::Scout | Self::Explorer | Self::Verifier | Self::AdversarialReviewer
-        )
-    }
-}
+pub use brisa_core::factory::{EvidenceArtifact, FactoryRole, MAX_EVIDENCE_ARTIFACT_BYTES};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SupportedInterface {
@@ -192,50 +160,6 @@ impl AgentCard {
             }
         }
         Ok(())
-    }
-}
-
-/// Artefacto de evidencia compacto vinculado al `HEAD` exacto (`OPT-017`, `ADR-006`, `ADR-010`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EvidenceArtifact {
-    pub order_id: String,
-    pub head_sha: String,
-    pub files_changed: usize,
-    pub lines_added: usize,
-    pub lines_removed: usize,
-    pub risk_zone: String,
-    pub e2e_passed: bool,
-    pub invariants_passed: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub holdout_passed: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mutation_survived: Option<u32>,
-    pub cross_model_verdict: String,
-    #[serde(default)]
-    pub trace_paths: Vec<String>,
-    pub created_at_unix: u64,
-}
-
-impl EvidenceArtifact {
-    pub fn validate_budget(&self) -> Result<(), A2aError> {
-        if self.head_sha.trim().is_empty() {
-            return Err(A2aError::InvalidRequest(
-                "EvidenceArtifact requiere head_sha no vacío".into(),
-            ));
-        }
-        let encoded = serde_json::to_vec(self)?;
-        if encoded.len() > MAX_EVIDENCE_ARTIFACT_BYTES {
-            return Err(A2aError::PayloadTooLarge(format!(
-                "EvidenceArtifact excede {} bytes ({})",
-                MAX_EVIDENCE_ARTIFACT_BYTES,
-                encoded.len()
-            )));
-        }
-        Ok(())
-    }
-
-    pub fn matches_head(&self, sha: &str) -> bool {
-        !self.head_sha.is_empty() && self.head_sha == sha
     }
 }
 

@@ -4,6 +4,7 @@ pub mod card;
 pub mod client;
 pub mod error;
 pub mod jsonrpc;
+pub mod orchestrator;
 pub mod security;
 pub mod server;
 pub mod sse;
@@ -20,6 +21,10 @@ pub use jsonrpc::{
     parse_jsonrpc_request, A2aArtifact, A2aMessage, A2aMethod, A2aPart, A2aRole, JsonRpcError,
     JsonRpcRequest, JsonRpcResponse, SendMessageParams, TaskIdParams, TaskStatusView,
     TaskStreamEvent, MAX_A2A_PAYLOAD_BYTES, MAX_ARTIFACT_BYTES,
+};
+pub use orchestrator::{
+    select_explorer_mode, DelegationOutcome, DelegationRequest, EscalationNotice, ExplainReport,
+    ExplorerMode, MultiAgentOrchestrator, OrchestratorConfig,
 };
 pub use security::{
     constant_time_eq, hmac_sha256, is_forbidden_ip, parse_and_validate_remote_url,

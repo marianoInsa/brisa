@@ -229,7 +229,9 @@ impl TaskStore {
         task_id: &str,
         evidence: EvidenceArtifact,
     ) -> Result<(), A2aError> {
-        evidence.validate_budget()?;
+        evidence
+            .validate_budget_str()
+            .map_err(A2aError::PayloadTooLarge)?;
         let mut map = self.inner.write().await;
         let entry = map
             .get_mut(task_id)

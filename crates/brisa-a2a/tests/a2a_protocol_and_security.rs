@@ -440,10 +440,7 @@ fn budgets_enforce_payload_sse_and_evidence_limits() {
         trace_paths: Vec::new(),
         created_at_unix: 0,
     };
-    assert!(matches!(
-        oversized_ev.validate_budget(),
-        Err(A2aError::PayloadTooLarge(_))
-    ));
+    assert!(oversized_ev.validate_budget_str().is_err());
 
     // 2. JSON-RPC payload > 1 MiB rechazado.
     let huge = vec![b' '; MAX_A2A_PAYLOAD_BYTES + 1];
