@@ -4,7 +4,7 @@
 
 Brisa está diseñado para superar las limitaciones del ciclo rígido *"instrucción inicial → espera → revisión final"*, combinando velocidad nativa, eficiencia extrema en tokens y control humano continuo.
 
-> **Estado actual**: `Fase 0 (Descubrimiento y Spikes)`. Aún no existe código de producción ni crates elegidos hasta aprobar `ADR-001`..`ADR-008`.
+> **Estado actual**: `Fase 1 (Fundaciones Rust y Núcleo del Harness)`. Gate Arquitectónico superado (`ADR-001`..`ADR-008` aprobados).
 
 ---
 
@@ -24,6 +24,18 @@ Brisa está diseñado para superar las limitaciones del ciclo rígido *"instrucc
 - **Memoria y CPU acotados**: `< 20 MB` RSS en reposo y `0%` CPU mientras espera red, teclado o eventos del sistema.
 - **Eficiencia de tokens**: serialización JSON determinista para maximizar *prompt caching*, núcleo mínimo de herramientas, *Read Ledger* por huella SHA-256, plegado de salidas envejecidas y feedback determinista *parse-only*.
 - **Privacidad y control local**: historial de sesiones, telemetría y habilidades permanecen bajo control exclusivo del usuario.
+
+---
+
+## Desarrollo y Verificación
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --release --bin brisa
+bun run scripts/check-budgets.ts target/release/brisa
+```
 
 ---
 

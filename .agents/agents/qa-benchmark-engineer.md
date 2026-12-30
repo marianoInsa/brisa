@@ -24,7 +24,7 @@ Validar con evidencia empírica y reproducible que Brisa cumple cada criterio de
 
 ## Límites y herramientas permitidas
 - Lectura de todo el repositorio; escritura **exclusiva** en suites de tests, fixtures, mocks, harnesses de benchmark y reportes QA.
-- Ejecución de `cargo test`, scripts PTY, mediciones de binario/RSS/tiempo y benchmarks pareados.
+- Ejecución de `cargo test`, scripts PTY en **TypeScript con Bun** (`bun run ...`), mediciones de binario/RSS/tiempo y benchmarks pareados. Prohibido usar Python para scripting de QA, CI o benchmarks.
 
 ## Contrato de entrada esperado
 Recibir: `KB-XXX`, criterios de salida de la tarjeta, requisitos `CA-*`/`OPT-*`/`RF-*` a verificar y rutas bajo prueba.

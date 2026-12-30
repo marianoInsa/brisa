@@ -2,7 +2,7 @@
 
 Entorno de trabajo (*harness*) adaptativo para agentes de IA, ejecutado íntegramente en terminal y desarrollado en **Rust** con soporte multi-proveedor LLM y coordinación multi-agente mediante protocolo **A2A (Agent2Agent v1.0+)**.
 
-> **Estado actual**: `Fase 0 (Descubrimiento y Spikes)`. Aún **no** existe `Cargo.toml` ni crates elegidos hasta superar el Gate Arquitectónico.
+> **Estado actual**: `Fase 1 (Fundaciones Rust y Núcleo del Harness)`. Gate Arquitectónico superado (`ADR-001`..`ADR-008` aprobados).
 
 ---
 
@@ -18,7 +18,13 @@ Entorno de trabajo (*harness*) adaptativo para agentes de IA, ejecutado íntegra
 
 ## Comandos del Proyecto
 
-> Sección viva: en `Fase 0` no hay código de producción ni `Cargo.toml` definido. Completar comandos exactos de compilación, `cargo test`, `cargo clippy`, `cargo fmt` y verificación de presupuestos (`OPT-001`..`OPT-004`) en `KB-010` tras aprobar `ADR-001`.
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --release --bin brisa
+bun run scripts/check-budgets.ts target/release/brisa
+```
 
 ---
 
@@ -54,3 +60,4 @@ Entorno de trabajo (*harness*) adaptativo para agentes de IA, ejecutado íntegra
 5. **Control humano sobre aprendizaje (`RF-013`, `RNF-002`)**: ninguna habilidad propuesta puede activarse silenciosamente; toda regla nueva exige aprobación humana explícita y controles anti-sobreaprendizaje.
 6. **Privacidad, credenciales y seguridad A2A (`RNF-006..010`, `RNF-015`)**: datos 100% locales, aislamiento de API keys frente a subprocesos, chequeos estrictamente *parse-only*, autenticación y protección anti-SSRF/anti-bucles en A2A.
 7. **Human-in-the-Loop (HITL)**: solo el propietario humano aprueba `ADR-XXX`, cierra `DP-XXX`, mueve tarjetas a `Hecho` o ejecuta `git push`.
+8. **Scripting en Bun (TypeScript), cero Python**: todo script auxiliar del repositorio (CI, gates de presupuesto, benchmarks y automatización) debe escribirse en **TypeScript ejecutado con Bun** (`bun run ...`); prohibido usar Python para scripting del proyecto.

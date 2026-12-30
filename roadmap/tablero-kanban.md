@@ -9,12 +9,12 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 4 | 4 | Lleno (`KB-010`, `KB-011`, `KB-012`, `KB-013`) |
+| **Ready / Refinado** | 4 | 4 | Lleno (`KB-011`, `KB-012`, `KB-013`, `KB-014`) |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
 | **En Progreso** | 0 | 2 | Disponible |
 | **En Revisión / QA** | 0 | 2 | Disponible |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
-| **Hecho (Done)** | 9 | — | `KB-001`..`KB-009` |
+| **Hecho (Done)** | 10 | — | `KB-001`..`KB-010` |
 
 ---
 
@@ -22,10 +22,10 @@
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-010** | Scaffolding workspace Rust, CI (`test`/`clippy`/`fmt`) y gates de presupuesto (`OPT-001..004`) | Fase 1 | `Presupuesto / Rendimiento` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 | **KB-011** | Capa multi-proveedor LLM, HTTP/TLS persistente, SSE streaming y catálogo de prompt caching | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 | **KB-012** | Núcleo mínimo de herramientas, concurrencia paralela de lecturas y modo `--plain`/one-shot | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 | **KB-013** | Sesiones persistentes *append-only* (`resume`/`fork`/`handoff`), crash recovery y `usage.jsonl` | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| **KB-014** | Motor de seguridad base: modos de aprobación, aislamiento de API keys y anti-injection | Fase 1 | `Seguridad / Privacidad` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 
 ---
 
@@ -74,6 +74,7 @@
 | **KB-007** | Ejecutar `SPIKE-07`: Prototipo UX terminal y cierre de `DP-001..016` | Fase 0 | `2026-12-29` | [SPIKE-07](spikes/SPIKE-07-prototipo-ux-terminal-y-cierre-dp.md) |
 | **KB-008** | Aprobación formal de `ADR-001..008` y presupuestos base en CI | Fase 0 | `2026-12-29` | [adrs/README.md](adrs/README.md) |
 | **KB-009** | Definir política de privacidad local, permisos y contrato de sesiones/habilidades | Fase 0 | `2026-12-29` | [PRIVACIDAD_Y_CONTRATO_DATOS.md](../docs/PRIVACIDAD_Y_CONTRATO_DATOS.md) |
+| **KB-010** | Scaffolding workspace Rust, CI (`test`/`clippy`/`fmt`) y gates de presupuesto (`OPT-001..004`) | Fase 1 | `2026-12-29` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 
 ---
 
@@ -82,7 +83,7 @@
 ### Fase 1 — Fundaciones Rust, Multi-Proveedor y Núcleo del Harness
 | ID | Título | Clase | Referencia |
 |---|---|---|---|
-| **KB-014** | Motor de seguridad base: modos de aprobación, aislamiento de API keys y anti-injection | `Seguridad / Privacidad` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| — | *(Todas las tarjetas de Fase 1 en `Ready` o `En Progreso`)* | — | — |
 
 ### Fase 2 — Colaboración en Vivo (Modo Copiloto) y Optimización de Tokens
 | ID | Título | Clase | Referencia |
