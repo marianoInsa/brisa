@@ -2,6 +2,7 @@
 
 pub mod context;
 pub mod events;
+pub mod feedback;
 pub mod platform;
 pub mod security;
 pub mod session;
