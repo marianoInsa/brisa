@@ -37,6 +37,9 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Command::IdleProbe(secs)) => run_idle_probe(secs),
+        Ok(Command::A2aServe { listen, socket }) => {
+            brisa::autonomous_runtime::run_headless_a2a_server(listen, socket)
+        }
         Ok(Command::InternalTddSandbox {
             ro_dirs,
             rw_dirs,

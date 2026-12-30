@@ -3,6 +3,7 @@
 use brisa_core::security::ApprovalMode;
 use brisa_llm::ProviderFamily;
 use brisa_tui::OutputMode;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -22,6 +23,7 @@ pub struct RunOptions {
     pub list_sessions: bool,
     pub tdd_enabled: bool,
     pub tdd_review_red: bool,
+    pub start_autonomous: bool,
 }
 
 impl Default for RunOptions {
@@ -40,6 +42,7 @@ impl Default for RunOptions {
             list_sessions: false,
             tdd_enabled: false,
             tdd_review_red: false,
+            start_autonomous: false,
         }
     }
 }
@@ -50,6 +53,10 @@ pub enum Command {
     Help,
     Run(RunOptions),
     IdleProbe(u64),
+    A2aServe {
+        listen: Option<SocketAddr>,
+        socket: Option<PathBuf>,
+    },
     InternalTddSandbox {
         ro_dirs: Vec<PathBuf>,
         rw_dirs: Vec<PathBuf>,
@@ -63,12 +70,14 @@ pub fn print_help() {
          \n\
          USO:\n\
            brisa [OPCIONES]\n\
+           brisa a2a serve [--listen 127.0.0.1:<PUERTO> | --socket <RUTA>]\n\
          \n\
          OPCIONES:\n\
            -V, --version                Muestra la version y termina\n\
            -h, --help                   Muestra esta ayuda\n\
                --plain                  Salida en texto plano sin TUI\n\
                --json                   Salida estructurada NDJSON\n\
+               --autonomous             Abre directamente la pestana [2:AUTONOMO]\n\
            -p, --prompt <TEXTO>         Ejecuta una peticion one-shot\n\
                --provider <FAMILIA>     anthropic | openai | gemini | openai-compat\n\
                --model <MODELO>         Modelo a utilizar\n\
@@ -90,8 +99,45 @@ pub fn parse_args<I>(args: I) -> Result<Command, String>
 where
     I: IntoIterator<Item = String>,
 {
-    let mut iter = args.into_iter().skip(1);
+    let mut iter = args.into_iter().skip(1).peekable();
     let mut opts = RunOptions::default();
+
+    if iter.peek().map(String::as_str) == Some("a2a") {
+        let _ = iter.next();
+        if iter.next().as_deref() != Some("serve") {
+            return Err(
+                "subcomando A2A válido: brisa a2a serve [--listen <ip:puerto> | --socket <ruta>]"
+                    .into(),
+            );
+        }
+        let mut listen: Option<SocketAddr> = None;
+        let mut socket: Option<PathBuf> = None;
+        while let Some(arg) = iter.next() {
+            match arg.as_str() {
+                "--listen" => {
+                    let raw = next_val(&mut iter, "--listen")?;
+                    let addr: SocketAddr = raw
+                        .parse()
+                        .map_err(|_| format!("dirección --listen inválida: {raw}"))?;
+                    if !addr.ip().is_loopback() {
+                        return Err(format!(
+                            "por seguridad (RNF-015) --listen solo acepta direcciones loopback, recibido: {addr}"
+                        ));
+                    }
+                    listen = Some(addr);
+                }
+                "--socket" => {
+                    let raw = next_val(&mut iter, "--socket")?;
+                    if raw.trim().is_empty() {
+                        return Err("--socket no puede ser vacío".into());
+                    }
+                    socket = Some(PathBuf::from(raw));
+                }
+                other => return Err(format!("opción desconocida en 'a2a serve': {other}")),
+            }
+        }
+        return Ok(Command::A2aServe { listen, socket });
+    }
 
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -99,6 +145,7 @@ where
             "-h" | "--help" => return Ok(Command::Help),
             "--plain" => opts.output_mode = OutputMode::Plain,
             "--json" => opts.output_mode = OutputMode::Json,
+            "--autonomous" => opts.start_autonomous = true,
             "--list-sessions" => opts.list_sessions = true,
             "--tdd" => opts.tdd_enabled = true,
             "--tdd-review-red" => {

@@ -634,6 +634,9 @@ async fn run_interactive_tui(
     let backend = CrosstermBackend::new(std::io::stdout());
     let mut terminal = Terminal::new(backend).map_err(|e| format!("ratatui: {e}"))?;
     let mut state = AppState::default();
+    if opts.start_autonomous {
+        state.switch_tab(brisa_tui::ActiveTab::Autonomous);
+    }
     let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(64);
     let (action_tx, action_rx) = mpsc::channel::<UiAction>(64);
 
