@@ -30,6 +30,10 @@ hyper-util = { version = "0.1", default-features = false, features = ["client", 
 hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "ring", "tls12", "webpki-tokio"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 landlock = "0.4"
+notify = { version = "7", default-features = false }
+ratatui = { version = "0.29", default-features = false, features = ["crossterm"] }
+crossterm = { version = "0.28", features = ["event-stream"] }
+futures-util = "0.3"
 
 brisa-core = { path = "crates/brisa-core" }
 brisa-llm = { path = "crates/brisa-llm" }
