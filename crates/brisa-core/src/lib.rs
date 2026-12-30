@@ -3,4 +3,6 @@
 pub mod events;
 pub mod platform;
 pub mod security;
+pub mod session;
 pub mod tdd;
+pub mod tools;
