@@ -9,23 +9,22 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 4 | 4 | Disponible (`KB-017`, `KB-019`, `KB-018`, `KB-015`) |
+| **Ready / Refinado** | 3 | 4 | Disponible (`KB-016`, `KB-039`, `KB-044`) |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
 | **En Progreso** | 0 | 2 | Disponible |
-| **En Revisión / QA** | 0 | 2 | Disponible |
+| **En Revisión / QA** | 4 | 2 | `KB-017`, `KB-019`, `KB-018`, `KB-015` *(Olas 2A+2B pendientes HITL)* |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
 | **Hecho (Done)** | 16 | — | `KB-001`..`KB-014`, `KB-042`, `KB-043` |
 
 ---
 
-## Ready / Refinado (WIP: 4/4)
+## Ready / Refinado (WIP: 3/4)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-017** | Optimizador de contexto: *Read Ledger* SHA-256, *outlines*, búsqueda nativa, *folding* y compactación | Fase 2 | `Presupuesto / Rendimiento` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
-| **KB-019** | Snapshots locales no intrusivos para `/undo`, `/redo` y `/restore` sin modificar `.git` | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
-| **KB-018** | Feedback determinista: bus de eventos, *Change Observer* + watcher nativo y chequeos *parse-only* | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
-| **KB-015** | Interfaz TUI reactiva de Modo Copiloto: visibilidad en vivo, 2 pestañas y resumen por turno (`0%` idle CPU) | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-016** | Composer en vivo: encolado de mensajes, redirección (*steering*) sin reinicio y pausa/reanudación | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-039** | Motor HDD en Modo Copiloto: máquina de 10 estados, bloqueo pre-`DEV`, Matriz de Decisión (`Alt+M`), Crítico Adversarial y pipelining (`<= 2`) | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-044** | Integración TDD en Modo Copiloto TUI (`/tdd`, badge de fase, `/tdd strict`, `/tdd amend`) y acople con HDD `DEV`/`BACKTRACK` | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 
 ---
 
@@ -45,11 +44,14 @@
 
 ---
 
-## En Revisión / QA (WIP: 0/2)
+## En Revisión / QA (WIP: 4/2 — Olas 2A+2B para aprobación HITL)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| — | *(Vacío)* | — | — | — |
+| **KB-017** | Optimizador de contexto: *Read Ledger* SHA-256, *outlines*, búsqueda nativa, *folding* y compactación | Fase 2 | `Presupuesto / Rendimiento` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-019** | Snapshots locales no intrusivos para `/undo`, `/redo` y `/restore` sin modificar `.git` | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-018** | Feedback determinista: bus de eventos, *Change Observer* + watcher nativo y chequeos *parse-only* | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-015** | Interfaz TUI reactiva de Modo Copiloto: visibilidad en vivo, 2 pestañas y resumen por turno (`0%` idle CPU) | Fase 2 | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 
 ---
 
@@ -94,9 +96,7 @@
 ### Fase 2 — Colaboración en Vivo (Modo Copiloto) y Optimización de Tokens
 | ID | Título | Clase | Referencia |
 |---|---|---|---|
-| **KB-016** | Composer en vivo: encolado de mensajes, redirección (*steering*) sin reinicio y pausa/reanudación | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
-| **KB-039** | Motor HDD en Modo Copiloto: máquina de 10 estados, bloqueo pre-`DEV`, Matriz de Decisión (`Alt+M`), Crítico Adversarial y pipelining (`<= 2`) | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
-| **KB-044** | Integración TDD en Modo Copiloto TUI (`/tdd`, badge de fase, `/tdd strict`, `/tdd amend`) y acople con HDD `DEV`/`BACKTRACK` | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| — | *(Todas las tarjetas de Fase 2 en `Ready` o `En Revisión / QA`)* | — | — |
 
 ### Fase 3 — Panel Autónomo Visual y Protocolo A2A
 | ID | Título | Clase | Referencia |
