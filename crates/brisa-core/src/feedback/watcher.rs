@@ -158,6 +158,12 @@ impl ChangeObserver {
     pub fn drain_debounced(&mut self) -> Vec<EventEnvelope<FsChangeEvent>> {
         let mut by_path: BTreeMap<String, EventEnvelope<FsChangeEvent>> = BTreeMap::new();
         while let Ok(env) = self.rx.try_recv() {
+            if self
+                .echo
+                .is_own_echo(&env.payload.rel_path, Duration::from_millis(500))
+            {
+                continue;
+            }
             by_path.insert(env.payload.rel_path.clone(), env);
         }
         by_path.into_values().collect()

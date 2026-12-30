@@ -103,12 +103,13 @@ fn change_observer_suppresses_own_echo_and_supports_degraded_lstat() {
     let mut observer = ChangeObserver::start(ws.0.clone(), None, echo.clone());
 
     let p = ws.0.join("tracked.rs");
+    // Registrar escritura propia antes de tocar disco para evitar carrera con el watcher del SO.
+    echo.record_own_write(Path::new("tracked.rs"));
     fs::write(&p, "fn a() {}\n").unwrap();
     let mut ledger = ReadLedger::new();
     ledger.record_read(Path::new("tracked.rs"), b"fn a() {}\n", None, None, None, 1);
 
     // Eco propio suprimido.
-    echo.record_own_write(Path::new("tracked.rs"));
     std::thread::sleep(Duration::from_millis(50));
     let events = observer.drain_debounced();
     assert!(
