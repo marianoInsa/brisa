@@ -1,6 +1,7 @@
 //! Estado de aplicación TUI (`AppState`), eventos del núcleo y comandos UI (`ADR-003`, `ADR-008`, `DP-021`).
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Pestañas superiores de modo (`DP-021`: estrictamente 2 pestañas).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -19,7 +20,7 @@ impl ActiveTab {
     }
 }
 
-/// Modales bajo demanda (`DP-021`: Skills `Ctrl+K`, Cuotas `q`, HDD `Alt+H`, Matriz `Alt+M`).
+/// Modales bajo demanda (`DP-021`: Skills `Ctrl+K`, Cuotas `q`, HDD `Alt+H`, Matriz `Alt+M`, Progreso `Alt+T`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ActiveModal {
     #[default]
@@ -28,6 +29,26 @@ pub enum ActiveModal {
     Quotas,
     Hdd,
     DecisionMatrix,
+    Progress,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepView {
+    pub id: String,
+    pub title: String,
+    pub status: String,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ProgressView {
+    pub revision: u64,
+    pub total: usize,
+    pub done: usize,
+    pub progress_pct: u8,
+    pub active_title: Option<String>,
+    pub steps: Vec<StepView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +179,10 @@ pub enum CoreEvent {
         strict: bool,
         pending_amend: Option<String>,
     },
+    StepsUpdated {
+        flow_id: Option<String>,
+        progress: ProgressView,
+    },
 }
 
 /// Acciones emitidas por la TUI hacia el controlador del núcleo.
@@ -192,6 +217,7 @@ pub struct CopilotState {
     pub active_skills: Vec<String>,
     pub hdd: HddViewState,
     pub decision_matrix: Option<DecisionMatrixView>,
+    pub progress: ProgressView,
     pub tdd_badge: Option<String>,
     pub tdd_strict: bool,
     pub tdd_pending_amend: Option<String>,
@@ -203,6 +229,7 @@ pub struct AutonomousState {
     pub auto_land: bool,
     pub stage_counts: [usize; 5], // Plan, Dev, Verify, Decision, Merged
     pub flows: Vec<FlowRow>,
+    pub flow_progress: BTreeMap<String, ProgressView>,
     pub selected_flow: usize,
     pub activity_feed: Vec<ActivityItem>,
     pub filter_to_selected: bool,
@@ -329,6 +356,16 @@ impl AppState {
                 self.copilot.tdd_badge = badge;
                 self.copilot.tdd_strict = strict;
                 self.copilot.tdd_pending_amend = pending_amend;
+            }
+            CoreEvent::StepsUpdated { flow_id, progress } => {
+                if let Some(fid) = flow_id {
+                    if let Some(flow) = self.autonomous.flows.iter_mut().find(|f| f.id == fid) {
+                        flow.progress_pct = progress.progress_pct;
+                    }
+                    self.autonomous.flow_progress.insert(fid, progress);
+                } else {
+                    self.copilot.progress = progress;
+                }
             }
         }
         self.dirty = true;

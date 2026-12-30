@@ -1,6 +1,7 @@
 use brisa_tui::{
     handle_key_event, render_ui, ActiveModal, ActiveTab, ActivityItem, AppState, CoreEvent,
-    DecisionMatrixView, FlowRow, HddViewState, ProviderQuotaView, TurnMetrics, UiAction,
+    DecisionMatrixView, FlowRow, HddViewState, ProgressView, ProviderQuotaView, StepView,
+    TurnMetrics, UiAction,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{backend::TestBackend, Terminal};
@@ -193,4 +194,78 @@ fn copilot_composer_queue_steering_pause_hdd_matrix_and_tdd_badges() {
     );
     let matrix_modal = render_to_string(&state, 80, 24);
     assert!(matrix_modal.contains("Matriz de Decision HDD"));
+    handle_key_event(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+
+    // Progreso vivo en 80x24 (franja compacta), 140x40 (panel lateral), Alt+T y FlowRow sync.
+    state.apply_core_event(CoreEvent::StepsUpdated {
+        flow_id: None,
+        progress: ProgressView {
+            revision: 2,
+            total: 3,
+            done: 1,
+            progress_pct: 33,
+            active_title: Some("Editar parser".into()),
+            steps: vec![
+                StepView {
+                    id: "s1".into(),
+                    title: "Leer ast".into(),
+                    status: "done".into(),
+                    note: None,
+                },
+                StepView {
+                    id: "s2".into(),
+                    title: "Editar parser".into(),
+                    status: "in_progress".into(),
+                    note: None,
+                },
+                StepView {
+                    id: "s3".into(),
+                    title: "Correr tests".into(),
+                    status: "pending".into(),
+                    note: None,
+                },
+            ],
+        },
+    });
+
+    let prog_80 = render_to_string(&state, 80, 24);
+    assert!(prog_80.contains("[Progreso 1/3 33%]"));
+    assert!(prog_80.contains("Editar parser"));
+
+    let prog_140 = render_to_string(&state, 140, 40);
+    assert!(prog_140.contains("Progreso (1/3 33%)"));
+    assert!(prog_140.contains("Leer ast"));
+
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('t'), KeyModifiers::ALT)
+        ),
+        Some(UiAction::OpenModal(ActiveModal::Progress))
+    );
+    let prog_modal = render_to_string(&state, 80, 24);
+    assert!(prog_modal.contains("Checklist de Progreso"));
+    handle_key_event(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+
+    // Sincronización automática de FlowRow.progress_pct en [2:AUTÓNOMO].
+    state.apply_core_event(CoreEvent::FlowUpdate(FlowRow {
+        id: "COP-1".into(),
+        worker: "w1".into(),
+        stage: "Dev".into(),
+        progress_pct: 0,
+        ctx_pct: 15,
+        alert: None,
+    }));
+    state.apply_core_event(CoreEvent::StepsUpdated {
+        flow_id: Some("COP-1".into()),
+        progress: ProgressView {
+            revision: 1,
+            total: 2,
+            done: 1,
+            progress_pct: 50,
+            active_title: Some("Verificar".into()),
+            steps: vec![],
+        },
+    });
+    assert_eq!(state.autonomous.flows[0].progress_pct, 50);
 }

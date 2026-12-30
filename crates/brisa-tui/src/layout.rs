@@ -35,6 +35,7 @@ pub fn render_ui(frame: &mut Frame, state: &AppState) {
         ActiveModal::Quotas => render_quotas_modal(frame, area, state),
         ActiveModal::Hdd => render_hdd_modal(frame, area, state),
         ActiveModal::DecisionMatrix => render_decision_matrix_modal(frame, area, state),
+        ActiveModal::Progress => render_progress_modal(frame, area, state),
     }
 }
 
@@ -87,8 +88,9 @@ fn render_top_bar(frame: &mut Frame, area: Rect, state: &AppState) {
 }
 
 fn render_copilot_view(frame: &mut Frame, area: Rect, state: &AppState) {
-    // En >= 120 cols mostramos tokens/cuotas en panel lateral derecho (~25%); en < 120 cols abajo (4 líneas).
-    let (main_area, telemetry_area) = if area.width >= 120 {
+    // En >= 120 cols mostramos tokens/cuotas + Progreso Vivo en panel lateral derecho (~25%); en < 120 cols abajo.
+    let wide = area.width >= 120;
+    let (main_area, telemetry_area) = if wide {
         let cols = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Percentage(75), Constraint::Percentage(25)])
@@ -102,13 +104,24 @@ fn render_copilot_view(frame: &mut Frame, area: Rect, state: &AppState) {
         (rows[0], rows[1])
     };
 
-    let cop_chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Min(5),    // Stream de colaboración en vivo
-            Constraint::Length(3), // Composer + cola
-        ])
-        .split(main_area);
+    let cop_chunks = if wide {
+        Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Min(5),    // Stream de colaboración en vivo
+                Constraint::Length(3), // Composer + cola
+            ])
+            .split(main_area)
+    } else {
+        Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Min(5),    // Stream de colaboración en vivo
+                Constraint::Length(1), // Franja compacta de progreso (80x24)
+                Constraint::Length(3), // Composer + cola
+            ])
+            .split(main_area)
+    };
 
     let mut lines: Vec<Line> = state
         .copilot
@@ -176,11 +189,26 @@ fn render_copilot_view(frame: &mut Frame, area: Rect, state: &AppState) {
     };
     let composer_title =
         format!(" Composer{queue_tag} (Enter=cola, Up=recuperar, Ctrl+G=steer, Alt+H=HDD) ");
+    let composer_idx = if wide {
+        1
+    } else {
+        render_compact_progress_strip(frame, cop_chunks[1], &state.copilot.progress);
+        2
+    };
     let composer = Paragraph::new(format!("> {}", state.copilot.composer_draft))
         .block(Block::default().borders(Borders::ALL).title(composer_title));
-    frame.render_widget(composer, cop_chunks[1]);
+    frame.render_widget(composer, cop_chunks[composer_idx]);
 
-    render_quota_block(frame, telemetry_area, state, false);
+    if wide {
+        let side = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
+            .split(telemetry_area);
+        render_quota_block(frame, side[0], state, false);
+        render_progress_block(frame, side[1], &state.copilot.progress);
+    } else {
+        render_quota_block(frame, telemetry_area, state, false);
+    }
 }
 
 fn render_autonomous_view(frame: &mut Frame, area: Rect, state: &AppState) {
@@ -230,8 +258,17 @@ fn render_autonomous_view(frame: &mut Frame, area: Rect, state: &AppState) {
                     " "
                 };
                 let alert = f.alert.as_deref().unwrap_or("ok");
+                let step_info = state
+                    .autonomous
+                    .flow_progress
+                    .get(&f.id)
+                    .map(|p| {
+                        let act = p.active_title.as_deref().unwrap_or("-");
+                        format!(" ({}/{}) ▶ {act}", p.done, p.total)
+                    })
+                    .unwrap_or_default();
                 ListItem::new(format!(
-                    "{prefix} {} [{}] {}% Ctx:{}% ({alert})",
+                    "{prefix} {} [{}] {}% Ctx:{}% ({alert}){step_info}",
                     f.id, f.stage, f.progress_pct, f.ctx_pct
                 ))
             })
@@ -441,6 +478,117 @@ fn render_decision_matrix_modal(frame: &mut Frame, area: Rect, state: &AppState)
                 .borders(Borders::ALL)
                 .title(" Matriz de Decision HDD (Alt+M) "),
         )
+        .wrap(Wrap { trim: true });
+    frame.render_widget(block, popup);
+}
+
+fn step_symbol(status: &str) -> &'static str {
+    match status {
+        "done" => "✓",
+        "in_progress" => "▶",
+        "blocked" => "!",
+        "skipped" => "-",
+        _ => "○",
+    }
+}
+
+fn render_compact_progress_strip(
+    frame: &mut Frame,
+    area: Rect,
+    progress: &crate::app::ProgressView,
+) {
+    let text = if progress.total == 0 {
+        " [Progreso: sin pasos activos] (Alt+T)".to_string()
+    } else {
+        let active = progress.active_title.as_deref().unwrap_or("-");
+        format!(
+            " [Progreso {}/{} {}%] ▶ {active} (Alt+T)",
+            progress.done, progress.total, progress.progress_pct
+        )
+    };
+    frame.render_widget(
+        Paragraph::new(text).style(Style::default().fg(Color::Cyan)),
+        area,
+    );
+}
+
+fn render_progress_block(frame: &mut Frame, area: Rect, progress: &crate::app::ProgressView) {
+    let mut lines: Vec<Line> = Vec::new();
+    if progress.steps.is_empty() {
+        lines.push(Line::from("Sin pasos declarados (Alt+T)"));
+    } else {
+        for s in &progress.steps {
+            let sym = step_symbol(&s.status);
+            let style = match s.status.as_str() {
+                "done" => Style::default().fg(Color::Green),
+                "in_progress" => Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
+                "blocked" => Style::default().fg(Color::Red),
+                _ => Style::default().fg(Color::Gray),
+            };
+            lines.push(Line::from(Span::styled(
+                format!("{sym} {}", s.title),
+                style,
+            )));
+        }
+    }
+    let title = format!(
+        " Progreso ({}/{} {}%) ",
+        progress.done, progress.total, progress.progress_pct
+    );
+    let widget = Paragraph::new(lines)
+        .block(Block::default().borders(Borders::ALL).title(title))
+        .wrap(Wrap { trim: true });
+    frame.render_widget(widget, area);
+}
+
+fn render_progress_modal(frame: &mut Frame, area: Rect, state: &AppState) {
+    let popup = centered_rect(76, 65, area);
+    frame.render_widget(Clear, popup);
+    let (title, progress) = match state.tab {
+        ActiveTab::Copilot => (
+            " Checklist de Progreso — Copiloto (Alt+T) ".to_string(),
+            &state.copilot.progress,
+        ),
+        ActiveTab::Autonomous => {
+            if let Some(flow) = state.autonomous.flows.get(state.autonomous.selected_flow) {
+                let p = state
+                    .autonomous
+                    .flow_progress
+                    .get(&flow.id)
+                    .unwrap_or(&state.copilot.progress);
+                (format!(" Checklist de Progreso — {} (Alt+T) ", flow.id), p)
+            } else {
+                (
+                    " Checklist de Progreso — Autonomo (Alt+T) ".to_string(),
+                    &state.copilot.progress,
+                )
+            }
+        }
+    };
+    let mut lines = vec![Line::from(format!(
+        "Revision: {} | Avance: {}/{} ({}%)",
+        progress.revision, progress.done, progress.total, progress.progress_pct
+    ))];
+    lines.push(Line::from(""));
+    if progress.steps.is_empty() {
+        lines.push(Line::from("  (sin pasos declarados aun)"));
+    } else {
+        for s in &progress.steps {
+            let sym = step_symbol(&s.status);
+            let note = s
+                .note
+                .as_deref()
+                .map(|n| format!(" — {n}"))
+                .unwrap_or_default();
+            lines.push(Line::from(format!("  {sym} [{}] {}{note}", s.id, s.title)));
+        }
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from("[Esc] Cerrar"));
+    let block = Paragraph::new(lines)
+        .block(Block::default().borders(Borders::ALL).title(title))
         .wrap(Wrap { trim: true });
     frame.render_widget(block, popup);
 }

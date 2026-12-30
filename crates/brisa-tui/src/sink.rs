@@ -29,6 +29,14 @@ impl UiSink for PlainSink {
             CoreEvent::StatusNotice { message } => {
                 writeln!(out, "[aviso] {message}")?;
             }
+            CoreEvent::StepsUpdated { progress, .. } => {
+                let active = progress.active_title.as_deref().unwrap_or("-");
+                writeln!(
+                    out,
+                    "[progreso {}/{} {}%] ▶ {active}",
+                    progress.done, progress.total, progress.progress_pct
+                )?;
+            }
             _ => {}
         }
         Ok(())

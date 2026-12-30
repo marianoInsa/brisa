@@ -147,6 +147,11 @@ pub fn handle_key_event(state: &mut AppState, key: KeyEvent) -> Option<UiAction>
                 state.dirty = true;
                 return Some(UiAction::OpenModal(ActiveModal::DecisionMatrix));
             }
+            KeyCode::Char('t') => {
+                state.modal = ActiveModal::Progress;
+                state.dirty = true;
+                return Some(UiAction::OpenModal(ActiveModal::Progress));
+            }
             KeyCode::Enter => {
                 let text = std::mem::take(&mut state.copilot.composer_draft);
                 state.copilot.composer_cursor = 0;
