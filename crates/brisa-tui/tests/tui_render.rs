@@ -1,8 +1,9 @@
 use brisa_tui::{
     format_osc8, handle_key_event, render_ui, write_osc9_notice, ActiveModal, ActiveTab,
     ActivityItem, AlertSeverity, AppState, ColorSupport, CoreEvent, DecisionMatrixView,
-    EvidenceCardView, FactoryAlert, FlowRow, HddViewState, ProgressView, ProviderQuotaView,
-    StepView, TerminalCapabilities, TurnMetrics, UiAction,
+    EvidenceCardView, FactoryAlert, FlowRow, HddViewState, LearnMetricsView, ProgressView,
+    ProviderQuotaView, SkillDraftView, SkillEntryView, SkillScopeView, StepView,
+    TerminalCapabilities, TurnMetrics, UiAction,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{backend::TestBackend, Terminal};
@@ -400,4 +401,259 @@ fn autonomous_panel_shows_evidence_card_alerts_navigation_and_sanitizes_osc() {
     write_osc9_notice(&mut buf, "alerta\x1b[31m\x07").expect("osc9");
     let osc9_str = String::from_utf8(buf).expect("utf8");
     assert!(!osc9_str.contains("\x1b[31m"));
+}
+
+fn draft(id: &str, name: &str, with_conflict: bool) -> SkillDraftView {
+    SkillDraftView {
+        id: id.into(),
+        name: name.into(),
+        problem_summary: format!("problema {name}"),
+        proposed_rule: format!("regla {name}"),
+        triggers: vec![format!("trigger-{id}")],
+        evidence_sessions: vec![format!("ses-{id}-1"), format!("ses-{id}-2")],
+        conflicts: if with_conflict {
+            vec!["skill-prev".into()]
+        } else {
+            vec![]
+        },
+        created_at_ms: 1_700_000_000_000,
+    }
+}
+
+#[test]
+fn phase4_skills_events_modal_actions_and_learning_metrics() {
+    let mut state = AppState::default();
+    assert_eq!(state.skill_scope, SkillScopeView::Project);
+    assert_eq!(SkillScopeView::Project.label(), "Proyecto");
+    assert_eq!(SkillScopeView::Global.label(), "Global");
+    assert_eq!(SkillScopeView::RepoPrivate.label(), "Repo-privado");
+    assert_eq!(SkillScopeView::Project.cycle(), SkillScopeView::Global);
+    assert_eq!(SkillScopeView::Global.cycle(), SkillScopeView::RepoPrivate);
+    assert_eq!(SkillScopeView::RepoPrivate.cycle(), SkillScopeView::Project);
+
+    let empty_80 = render_to_string(&state, 80, 24);
+    assert!(empty_80.contains("Skills activas: 0"));
+
+    state.apply_core_event(CoreEvent::ActiveSkillsUpdated {
+        skills: vec!["rust".into(), "tdd".into()],
+    });
+    state.apply_core_event(CoreEvent::SkillsListUpdated {
+        skills: vec![
+            SkillEntryView {
+                id: "rust".into(),
+                name: "Rust Seguro".into(),
+                scope: "project".into(),
+                status: "active".into(),
+                description: "Evitar unwrap".into(),
+                active: true,
+            },
+            SkillEntryView {
+                id: "sql".into(),
+                name: "SQL".into(),
+                scope: "global".into(),
+                status: "needs_review".into(),
+                description: "Revisar consultas".into(),
+                active: false,
+            },
+        ],
+    });
+    state.apply_core_event(CoreEvent::LearnMetricsUpdated(LearnMetricsView {
+        autonomy_rate_pct: 62.0,
+        corrections_per_session: 0.8,
+        skill_effectiveness_pct: 75.0,
+        active_skills_count: 3,
+        pending_drafts_count: 1,
+        needs_review_count: 2,
+    }));
+
+    let copilot_80 = render_to_string(&state, 80, 24);
+    assert!(copilot_80.contains("[Skills activas: rust, tdd]"));
+    let copilot_140 = render_to_string(&state, 140, 40);
+    assert!(copilot_140.contains("[Skills activas: rust, tdd]"));
+
+    // Evento de borradores sincroniza pending_skill_proposals y conserva selección válida.
+    let drafts = vec![draft("sk-1", "Uno", false), draft("sk-2", "Dos", true)];
+    let event = CoreEvent::SkillDraftsUpdated { drafts };
+    let json = serde_json::to_string(&event).expect("serialize drafts");
+    let roundtrip: CoreEvent = serde_json::from_str(&json).expect("deserialize drafts");
+    assert_eq!(roundtrip, event);
+    state.apply_core_event(event);
+    assert_eq!(state.pending_skill_proposals, 2);
+    state.selected_draft = 1;
+    state.apply_core_event(CoreEvent::SkillDraftsUpdated {
+        drafts: vec![draft("sk-1", "Uno", false)],
+    });
+    assert_eq!(state.pending_skill_proposals, 1);
+    assert_eq!(state.selected_draft, 0);
+    state.apply_core_event(CoreEvent::SkillDraftsUpdated {
+        drafts: vec![draft("sk-1", "Uno", false), draft("sk-2", "Dos", true)],
+    });
+
+    // Abrir modal Skills (Ctrl+K), render 80x24 con draft seleccionado y saneado.
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('k'), KeyModifiers::CONTROL)
+        ),
+        Some(UiAction::OpenModal(ActiveModal::Skills))
+    );
+    state.apply_core_event(CoreEvent::ActiveSkillsUpdated {
+        skills: vec!["rust\x1b[31m".into()],
+    });
+    let modal_80 = render_to_string(&state, 80, 24);
+    assert!(modal_80.contains("Gestor de Habilidades"));
+    assert!(modal_80.contains("Alcance: [Proyecto]"));
+    assert!(modal_80.contains("rust [project / active]"));
+    assert!(modal_80.contains("Uno"));
+    assert!(modal_80.contains("Dos"));
+    assert!(modal_80.contains("Problema: problema Uno"));
+    assert!(modal_80.contains("Regla propuesta: regla Uno"));
+    assert!(modal_80.contains("Evidencia (session_ids): ses-sk-1-1, ses-sk-1-2"));
+    assert!(modal_80.contains("[a] Aprobar [e] Editar [d] Descartar [Tab] Alcance [Esc] Cerrar"));
+    assert!(!modal_80.contains('\x1b'));
+
+    // Tab cicla alcance en estado.
+    assert_eq!(
+        handle_key_event(&mut state, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
+        None
+    );
+    assert_eq!(state.skill_scope, SkillScopeView::Global);
+    assert_eq!(
+        handle_key_event(&mut state, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
+        None
+    );
+    assert_eq!(state.skill_scope, SkillScopeView::RepoPrivate);
+    assert_eq!(
+        handle_key_event(&mut state, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
+        None
+    );
+    assert_eq!(state.skill_scope, SkillScopeView::Project);
+
+    // Navegación j/k/Down/Up acotada a borradores no vacíos.
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE)
+        ),
+        None
+    );
+    assert_eq!(state.selected_draft, 1);
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE)
+        ),
+        None
+    );
+    assert_eq!(state.selected_draft, 1);
+    assert_eq!(
+        handle_key_event(&mut state, KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+        None
+    );
+    assert_eq!(state.selected_draft, 1);
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE)
+        ),
+        None
+    );
+    assert_eq!(state.selected_draft, 0);
+    assert_eq!(
+        handle_key_event(&mut state, KeyEvent::new(KeyCode::Up, KeyModifiers::NONE)),
+        None
+    );
+    assert_eq!(state.selected_draft, 0);
+    state.selected_draft = 1;
+
+    let modal_conflict_80 = render_to_string(&state, 80, 24);
+    assert!(modal_conflict_80.contains("Problema: problema Dos"));
+    assert!(modal_conflict_80.contains("Conflictos: skill-prev"));
+
+    // a/d/e emiten acciones del draft seleccionado con alcance actual.
+    assert_eq!(
+        handle_key_event(&mut state, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
+        None
+    );
+    assert_eq!(state.skill_scope, SkillScopeView::Global);
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE)
+        ),
+        Some(UiAction::ApproveSkillDraft {
+            id: "sk-2".into(),
+            scope: SkillScopeView::Global,
+        })
+    );
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE)
+        ),
+        Some(UiAction::EditSkillDraft { id: "sk-2".into() })
+    );
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE)
+        ),
+        Some(UiAction::DiscardSkillDraft { id: "sk-2".into() })
+    );
+
+    // Con drafts vacíos, a/d/e no emiten acciones.
+    state.apply_core_event(CoreEvent::SkillDraftsUpdated { drafts: vec![] });
+    assert_eq!(state.selected_draft, 0);
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE)
+        ),
+        None
+    );
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE)
+        ),
+        None
+    );
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE)
+        ),
+        None
+    );
+    assert_eq!(
+        handle_key_event(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+        Some(UiAction::CloseModal)
+    );
+    assert_eq!(state.modal, ActiveModal::None);
+
+    // Panel Autónomo 80x24 muestra métricas de aprendizaje y modal de cuotas (q).
+    state.switch_tab(ActiveTab::Autonomous);
+    let aut_80 = render_to_string(&state, 80, 24);
+    assert!(aut_80.contains("autonomia 62%"));
+    assert!(aut_80.contains("correcciones/sesion 0.80"));
+    assert!(aut_80.contains("Efectividad habilidades 75%"));
+    assert!(aut_80.contains("activas 3"));
+    assert!(aut_80.contains("pendientes 1"));
+    assert!(aut_80.contains("needs_review 2"));
+
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)
+        ),
+        Some(UiAction::OpenModal(ActiveModal::Quotas))
+    );
+    let quota_modal_80 = render_to_string(&state, 80, 24);
+    assert!(quota_modal_80.contains("Detalle de Cuotas y Metricas"));
+    assert!(quota_modal_80.contains("autonomia 62%"));
+    assert!(quota_modal_80.contains("needs_review 2"));
+    assert_eq!(
+        handle_key_event(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+        Some(UiAction::CloseModal)
+    );
 }
