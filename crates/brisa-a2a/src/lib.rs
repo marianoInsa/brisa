@@ -1,4 +1,38 @@
-//! Protocolo A2A v1.0+, Agent Cards y coordinación multi-agente (`ADR-006`, `ADR-007`).
+//! Protocolo A2A v1.0+, Agent Cards y coordinación multi-agente (`ADR-006`, `ADR-007`, `KB-020`, `KB-021`).
+
+pub mod card;
+pub mod client;
+pub mod error;
+pub mod jsonrpc;
+pub mod security;
+pub mod server;
+pub mod sse;
+pub mod task;
+pub mod transport;
+
+pub use card::{
+    AgentCapabilities, AgentCard, AgentRegistry, AgentSkillDecl, EvidenceArtifact, FactoryRole,
+    SecurityScheme, SupportedInterface, MAX_EVIDENCE_ARTIFACT_BYTES,
+};
+pub use client::A2aClient;
+pub use error::A2aError;
+pub use jsonrpc::{
+    parse_jsonrpc_request, A2aArtifact, A2aMessage, A2aMethod, A2aPart, A2aRole, JsonRpcError,
+    JsonRpcRequest, JsonRpcResponse, SendMessageParams, TaskIdParams, TaskStatusView,
+    TaskStreamEvent, MAX_A2A_PAYLOAD_BYTES, MAX_ARTIFACT_BYTES,
+};
+pub use security::{
+    constant_time_eq, hmac_sha256, is_forbidden_ip, parse_and_validate_remote_url,
+    resolve_and_validate_dns, validate_card_interfaces, A2aAuthToken, CallChain, CallChainKey,
+    ParsedUrl, SsrfPolicy, MAX_REDIRECTS,
+};
+pub use server::{
+    start_a2a_server, A2aBindTarget, A2aServerConfig, A2aServerHandle, BoxFuture, TaskContext,
+    TaskHandler,
+};
+pub use sse::{format_sse_frame, A2aSseEvent, A2aSseParser, SseLimits};
+pub use task::{SequencedTaskEvent, TaskRecord, TaskStore};
+pub use transport::A2aEndpoint;
 
 use serde::{Deserialize, Serialize};
 
