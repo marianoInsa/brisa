@@ -10,7 +10,7 @@ pub struct CoreToolSpec {
     pub input_schema: Value,
 }
 
-/// Devuelve la lista fija de 5 herramientas núcleo en orden estable (`OPT-005`, `OPT-006`).
+/// Devuelve la lista fija de 6 herramientas núcleo en orden estable (`OPT-005`, `OPT-006`).
 pub fn core_tool_specs() -> Vec<CoreToolSpec> {
     vec![
         CoreToolSpec {
@@ -81,6 +81,19 @@ pub fn core_tool_specs() -> Vec<CoreToolSpec> {
                     "cwd": { "type": "string" }
                 },
                 "required": ["action"],
+                "additionalProperties": false
+            }),
+        },
+        CoreToolSpec {
+            name: "run_tests".into(),
+            description: "Ejecuta la suite de tests del proyecto con runner estructurado anti-spoofing y veredicto determinista.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "runner": { "type": "string", "enum": ["auto", "cargo", "js", "pytest", "go", "generic"] },
+                    "args": { "type": "array", "items": { "type": "string" } },
+                    "cwd": { "type": "string" }
+                },
                 "additionalProperties": false
             }),
         },

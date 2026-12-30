@@ -1,13 +1,17 @@
 //! Ejecutor de lotes con concurrencia paralela determinista para lecturas (`OPT-012`).
 
-use super::exec_tools::{bash_tool, ProcessRegistry};
+use super::exec_tools::{
+    bash_tool, bash_tool_steerable, run_tests_tool, BashSteerOutcome, ProcessRegistry,
+};
 use super::fs_tools::{edit_file_tool, read_file_tool, write_file_tool};
 use super::ToolContext;
+use crate::tdd::TestRunVerdict;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
-use tokio::sync::Mutex;
+use tokio::sync::{watch, Mutex};
 use tokio::task::JoinSet;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -57,6 +61,156 @@ impl ToolExecutor {
     pub async fn shutdown(&self) {
         let mut guard = self.processes.lock().await;
         guard.kill_all_sync();
+    }
+
+    /// Ejecuta un lote bajo máquina determinista de *steering* (`DP-010`), garantizando 1:1 `tool_use_id`.
+    pub async fn execute_batch_steerable(
+        &self,
+        invocations: &[ToolInvocation],
+        steer_rx: &mut watch::Receiver<bool>,
+    ) -> Vec<ToolExecutionResult> {
+        let mut results: Vec<Option<ToolExecutionResult>> = vec![None; invocations.len()];
+        let mut idx = 0usize;
+
+        while idx < invocations.len() {
+            if *steer_rx.borrow() {
+                for j in idx..invocations.len() {
+                    results[j] = Some(skipped_steering_result(&invocations[j]));
+                }
+                break;
+            }
+
+            if invocations[idx].is_read_only() {
+                let start = idx;
+                while idx < invocations.len() && invocations[idx].is_read_only() {
+                    idx += 1;
+                }
+                let mut join_set = JoinSet::new();
+                for (pos, inv) in invocations[start..idx].iter().enumerate() {
+                    let abs_idx = start + pos;
+                    let exec = self.clone();
+                    let inv_c = inv.clone();
+                    join_set.spawn(async move { (abs_idx, exec.execute_one(&inv_c).await) });
+                }
+                loop {
+                    tokio::select! {
+                        biased;
+                        changed = steer_rx.changed() => {
+                            if changed.is_ok() && *steer_rx.borrow() {
+                                join_set.abort_all();
+                                break;
+                            }
+                        }
+                        joined = join_set.join_next() => {
+                            match joined {
+                                Some(Ok((abs_idx, res))) => {
+                                    results[abs_idx] = Some(res);
+                                }
+                                Some(Err(_)) => {}
+                                None => break,
+                            }
+                        }
+                    }
+                }
+                for j in start..idx {
+                    if results[j].is_none() {
+                        results[j] = Some(skipped_steering_result(&invocations[j]));
+                    }
+                }
+            } else if invocations[idx].name == "bash" {
+                let inv = &invocations[idx];
+                let t0 = Instant::now();
+                let res = match inv.input.get("command").and_then(Value::as_str) {
+                    None => err_result(inv, t0, "bash requiere 'command'".into()),
+                    Some(command) => {
+                        let timeout_ms = inv.input.get("timeout_ms").and_then(Value::as_u64);
+                        let cwd = inv.input.get("cwd").and_then(Value::as_str);
+                        match bash_tool_steerable(
+                            &self.ctx,
+                            &self.processes,
+                            command,
+                            timeout_ms,
+                            cwd,
+                            steer_rx,
+                        )
+                        .await
+                        {
+                            BashSteerOutcome::Completed(Ok(content)) => ToolExecutionResult {
+                                tool_use_id: inv.id.clone(),
+                                name: inv.name.clone(),
+                                content,
+                                is_error: false,
+                                duration_ms: t0.elapsed().as_millis() as u64,
+                            },
+                            BashSteerOutcome::Completed(Err(content)) => ToolExecutionResult {
+                                tool_use_id: inv.id.clone(),
+                                name: inv.name.clone(),
+                                content,
+                                is_error: true,
+                                duration_ms: t0.elapsed().as_millis() as u64,
+                            },
+                            BashSteerOutcome::MovedToBackground { job_id } => ToolExecutionResult {
+                                tool_use_id: inv.id.clone(),
+                                name: inv.name.clone(),
+                                content: format!("[moved to bg: job_id={job_id}]"),
+                                is_error: false,
+                                duration_ms: t0.elapsed().as_millis() as u64,
+                            },
+                        }
+                    }
+                };
+                results[idx] = Some(res);
+                idx += 1;
+            } else {
+                // Mutaciones atómicas ya iniciadas (write_file/edit_file/process/run_tests) concluyen.
+                let res = self.execute_one(&invocations[idx]).await;
+                results[idx] = Some(res);
+                idx += 1;
+            }
+        }
+
+        results
+            .into_iter()
+            .enumerate()
+            .map(|(i, opt)| opt.unwrap_or_else(|| skipped_steering_result(&invocations[i])))
+            .collect()
+    }
+
+    /// Ejecuta `run_tests` devolviendo tanto el `ToolExecutionResult` como el `TestRunVerdict` estructurado.
+    pub async fn execute_run_tests(
+        &self,
+        inv: &ToolInvocation,
+        tdd_ro_dirs: &[PathBuf],
+        tdd_rw_dirs: &[PathBuf],
+    ) -> (ToolExecutionResult, Option<TestRunVerdict>) {
+        let t0 = Instant::now();
+        let runner = inv.input.get("runner").and_then(Value::as_str);
+        let cwd = inv.input.get("cwd").and_then(Value::as_str);
+        let args: Vec<String> = inv
+            .input
+            .get("args")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .map(ToString::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        match run_tests_tool(&self.ctx, runner, &args, cwd, tdd_ro_dirs, tdd_rw_dirs).await {
+            Ok((verdict, content)) => (
+                ToolExecutionResult {
+                    tool_use_id: inv.id.clone(),
+                    name: inv.name.clone(),
+                    content,
+                    is_error: false,
+                    duration_ms: t0.elapsed().as_millis() as u64,
+                },
+                Some(verdict),
+            ),
+            Err(err) => (err_result(inv, t0, err), None),
+        }
     }
 
     /// Ejecuta un lote agrupando rachas `read_only` en paralelo y serializando mutaciones (`OPT-012`).
@@ -165,6 +319,10 @@ impl ToolExecutor {
                 let mut guard = self.processes.lock().await;
                 guard.handle(&self.ctx, action, job_id, command, cwd).await
             }
+            "run_tests" => {
+                let (res, _) = self.execute_run_tests(inv, &[], &[]).await;
+                return res;
+            }
             other => Err(format!("herramienta desconocida: {other}")),
         };
 
@@ -195,5 +353,15 @@ fn err_result(inv: &ToolInvocation, t0: Instant, msg: String) -> ToolExecutionRe
         content: msg,
         is_error: true,
         duration_ms: t0.elapsed().as_millis() as u64,
+    }
+}
+
+fn skipped_steering_result(inv: &ToolInvocation) -> ToolExecutionResult {
+    ToolExecutionResult {
+        tool_use_id: inv.id.clone(),
+        name: inv.name.clone(),
+        content: "[skipped: user steering]".into(),
+        is_error: false,
+        duration_ms: 0,
     }
 }

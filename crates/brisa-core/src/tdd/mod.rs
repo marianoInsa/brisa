@@ -10,7 +10,7 @@ pub mod sandbox;
 pub mod state;
 
 pub use manifest::{ManifestViolation, TestLockManifest, ViolationKind};
-pub use policy::TddWriteGatePolicy;
+pub use policy::{SharedTddWriteGate, TddWriteGatePolicy};
 pub use runner::{RunnerKind, TestRunVerdict};
 pub use state::{PhaseKind, TddSession};
 

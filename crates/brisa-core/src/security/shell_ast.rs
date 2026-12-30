@@ -29,9 +29,16 @@ impl ShellAnalysis {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Token {
+pub enum ShellToken {
     Word(String),
     Op(String),
+}
+
+type Token = ShellToken;
+
+/// Tokenizador público reutilizable por políticas deterministas (`ADR-007`, `ADR-009`, `ADR-011`).
+pub fn tokenize_shell_public(input: &str) -> Result<Vec<ShellToken>, &'static str> {
+    tokenize_shell(input)
 }
 
 /// Tokeniza respetando comillas simples/dobles, escapes POSIX (`\`) y cmd (`^`), y operadores.

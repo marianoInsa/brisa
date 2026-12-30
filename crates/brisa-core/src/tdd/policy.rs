@@ -7,20 +7,14 @@ use super::manifest::build_classifier;
 use super::state::TddSession;
 use super::{TddConfig, TddError};
 use crate::platform::validate_relative_path;
+use crate::security::shell_ast::{tokenize_shell_public, ShellToken};
+use crate::security::WriteGatePolicy;
 use std::path::Path;
+use std::sync::{Arc, RwLock};
 
-const MUTATING_SHELL_VERBS: &[&str] = &[
-    "sed ",
-    "sed\t",
-    "rm ",
-    "mv ",
-    "cp ",
-    "ln ",
-    "tee ",
-    "truncate ",
-    "chmod ",
-    ">",
-    ">>",
+const MUTATING_SHELL_CMDS: &[&str] = &[
+    "rm", "mv", "cp", "ln", "sed", "tee", "truncate", "chmod", "install", "dd", "patch", "rsync",
+    "python", "python3", "node", "perl", "ruby",
 ];
 
 /// Compuerta determinística componible con `WriteGatePolicy` (`ADR-009`) sin alterar herramientas (`OPT-005`).
@@ -165,8 +159,36 @@ impl TddWriteGatePolicy {
             TddSession::Red(_) => return Ok(()),
         };
 
-        let lower = command.to_lowercase();
-        let has_mutator = MUTATING_SHELL_VERBS.iter().any(|v| lower.contains(v));
+        let Ok(tokens) = tokenize_shell_public(command) else {
+            return Err(TddError::WriteDenied(
+                "comando shell no parseable bloqueado en fase TDD".into(),
+            ));
+        };
+
+        let mut words_lower = Vec::new();
+        let mut has_redirect = false;
+        for tok in &tokens {
+            match tok {
+                ShellToken::Word(w) => words_lower.push(w.to_ascii_lowercase()),
+                ShellToken::Op(op) if op == ">" || op == ">>" => has_redirect = true,
+                ShellToken::Op(_) => {}
+            }
+        }
+
+        let has_mutator = has_redirect
+            || words_lower.iter().any(|w| {
+                let base = w.rsplit(['/', '\\']).next().unwrap_or(w.as_str());
+                MUTATING_SHELL_CMDS.contains(&base)
+            })
+            || words_lower.windows(2).any(|win| {
+                let base = win[0].rsplit(['/', '\\']).next().unwrap_or(win[0].as_str());
+                base == "git"
+                    && matches!(
+                        win[1].as_str(),
+                        "checkout" | "restore" | "reset" | "apply" | "clean"
+                    )
+            });
+
         if !has_mutator {
             return Ok(());
         }
@@ -181,5 +203,67 @@ impl TddWriteGatePolicy {
             }
         }
         Ok(())
+    }
+}
+
+/// Adaptador compartido de `WriteGatePolicy` para integrar `TddSession` en `SecurityEngine` (`KB-044`).
+#[derive(Clone, Default)]
+pub struct SharedTddWriteGate {
+    session: Arc<RwLock<Option<TddSession>>>,
+    config: Arc<RwLock<TddConfig>>,
+}
+
+impl SharedTddWriteGate {
+    pub fn new(session: Option<TddSession>, config: TddConfig) -> Self {
+        Self {
+            session: Arc::new(RwLock::new(session)),
+            config: Arc::new(RwLock::new(config)),
+        }
+    }
+
+    pub fn set_session(&self, session: Option<TddSession>) {
+        if let Ok(mut guard) = self.session.write() {
+            *guard = session;
+        }
+    }
+
+    pub fn set_config(&self, config: TddConfig) {
+        if let Ok(mut guard) = self.config.write() {
+            *guard = config;
+        }
+    }
+}
+
+impl WriteGatePolicy for SharedTddWriteGate {
+    fn evaluate_write(
+        &self,
+        workspace_root: &Path,
+        rel_path: &Path,
+        old_content: Option<&str>,
+        new_content: &str,
+    ) -> Result<(), String> {
+        let Ok(ses_guard) = self.session.read() else {
+            return Err("bloqueo TDD inconsistente".into());
+        };
+        let Some(ref session) = *ses_guard else {
+            return Ok(());
+        };
+        let cfg = self.config.read().map(|c| c.clone()).unwrap_or_default();
+        TddWriteGatePolicy::new(cfg)
+            .evaluate_file_write(session, workspace_root, rel_path, old_content, new_content)
+            .map_err(|e| e.to_string())
+    }
+
+    fn evaluate_shell(&self, command: &str) -> Result<(), String> {
+        let Ok(ses_guard) = self.session.read() else {
+            return Err("bloqueo TDD inconsistente".into());
+        };
+        let Some(ref session) = *ses_guard else {
+            return Ok(());
+        };
+        let cfg = self.config.read().map(|c| c.clone()).unwrap_or_default();
+        TddWriteGatePolicy::new(cfg)
+            .evaluate_shell_command(session, command)
+            .map_err(|e| e.to_string())
     }
 }

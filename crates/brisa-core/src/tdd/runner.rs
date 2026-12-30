@@ -42,6 +42,16 @@ const FORBIDDEN_FLAGS: &[&str] = &[
     "--passWithNoTests",
     "--no-fail-on-empty",
     "--ignore",
+    "-k",
+    "-m",
+    "-c",
+    "-o",
+    "--deselect",
+    "-t",
+    "--testNamePattern",
+    "--testPathIgnorePatterns",
+    "-run",
+    "--manifest-path",
 ];
 
 const SHELL_METACHARS: &[&str] = &[";", "&&", "||", "|", "`", "$(", ">", "<"];
