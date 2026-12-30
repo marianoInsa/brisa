@@ -4,8 +4,8 @@ use brisa_core::security::{ApprovalMode, Redactor};
 use brisa_core::session::{append_record, now_unix_ms, SessionEvent};
 use brisa_learn::{FrictionSignal, SignalKind, SignatureKey};
 use brisa_llm::{
-    BoxFuture, CanonicalRequest, LlmError, LlmProvider, ProviderFamily, ProviderTurnMeta,
-    StopReason, StreamEvent,
+    BoxFuture, CanonicalRequest, ContentBlock, LlmError, LlmProvider, ProviderFamily,
+    ProviderTurnMeta, ReasoningEffort, StopReason, StreamEvent,
 };
 use brisa_tui::{AppState, CoreEvent, SkillScopeView, UiAction};
 use std::fs;
@@ -75,10 +75,70 @@ impl LlmProvider for OkProvider {
     }
 }
 
-fn make_controller(
+struct CapturingProvider {
+    requests: Arc<Mutex<Vec<CanonicalRequest>>>,
+    events: Vec<Result<StreamEvent, LlmError>>,
+}
+
+impl LlmProvider for CapturingProvider {
+    fn provider_id(&self) -> &str {
+        "capture"
+    }
+
+    fn family(&self) -> ProviderFamily {
+        ProviderFamily::Anthropic
+    }
+
+    fn build_request_body(&self, req: &CanonicalRequest) -> Result<String, LlmError> {
+        Ok(serde_json::to_string(req).unwrap_or_default())
+    }
+
+    fn stream<'a>(
+        &'a self,
+        req: &'a CanonicalRequest,
+        tx: mpsc::Sender<Result<StreamEvent, LlmError>>,
+        cancel: brisa_llm::CancellationSignal,
+    ) -> BoxFuture<'a, Result<ProviderTurnMeta, LlmError>> {
+        self.requests.lock().unwrap().push(req.clone());
+        let events = self.events.clone();
+        Box::pin(async move {
+            for event in events {
+                if cancel.is_cancelled() {
+                    break;
+                }
+                let _ = tx.send(event).await;
+                tokio::task::yield_now().await;
+            }
+            Ok(ProviderTurnMeta {
+                status: 200,
+                prefix_hash: "capture".into(),
+                quota: None,
+                attempts: 1,
+                cancelled: cancel.is_cancelled(),
+            })
+        })
+    }
+}
+
+fn capture_provider(
+    events: Vec<Result<StreamEvent, LlmError>>,
+) -> (Box<dyn LlmProvider>, Arc<Mutex<Vec<CanonicalRequest>>>) {
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    (
+        Box::new(CapturingProvider {
+            requests: Arc::clone(&requests),
+            events,
+        }),
+        requests,
+    )
+}
+
+fn make_controller_with(
     ws: &TempDirGuard,
     data: &TempDirGuard,
     core_tx: mpsc::Sender<CoreEvent>,
+    redactor: Redactor,
+    provider: Box<dyn LlmProvider>,
 ) -> CopilotController {
     CopilotController::new(
         CopilotConfig {
@@ -91,11 +151,25 @@ fn make_controller(
             tdd_enabled: false,
             tdd_review_red: false,
         },
-        Box::new(OkProvider),
-        Redactor::from_key([11u8; 32]),
+        provider,
+        redactor,
         core_tx,
     )
     .expect("controller")
+}
+
+fn make_controller(
+    ws: &TempDirGuard,
+    data: &TempDirGuard,
+    core_tx: mpsc::Sender<CoreEvent>,
+) -> CopilotController {
+    make_controller_with(
+        ws,
+        data,
+        core_tx,
+        Redactor::from_key([11u8; 32]),
+        Box::new(OkProvider),
+    )
 }
 
 fn seed_draft(ctrl: &mut CopilotController, text: &str) -> String {
@@ -1124,4 +1198,276 @@ fn cli_skill_discard_never_activates_and_applies_cooldown() {
     let out = String::from_utf8_lossy(&rescan.stdout);
     assert!(out.contains("0 propuesta(s) nueva(s)"), "{out}");
     assert!(out.contains("0 borrador(es) pendiente(s)"), "{out}");
+}
+
+#[tokio::test]
+async fn skill_synthesize_uses_provider_updates_draft_without_activating() {
+    let ws = TempDirGuard::new("ws-synth");
+    let data = TempDirGuard::new("data-synth");
+    let llm_rule = "Regla LLM: valida entradas antes de responder";
+    let (provider, requests) = capture_provider(vec![
+        Ok(StreamEvent::TextDelta(llm_rule.into())),
+        Ok(StreamEvent::Done(StopReason::EndTurn)),
+    ]);
+    let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(512);
+    let mut redactor = Redactor::from_key([11u8; 32]);
+    redactor.register_session_secret("mi-secreto-super-123");
+    let mut ctrl = make_controller_with(&ws, &data, core_tx, redactor, provider);
+
+    let secret = "sk-test-1234567890ABCDEF";
+    assert!(ctrl
+        .handle_slash_command(&format!(
+            "/skill capture Corrige: no uses {secret} ni mi-secreto-super-123 en produccion"
+        ))
+        .await
+        .unwrap());
+    let _ = drain(&mut core_rx);
+    assert!(requests.lock().unwrap().is_empty());
+    let draft_id = ctrl.learn_monitor.pending_drafts()[0].id.clone();
+    let offline_rule = ctrl.learn_monitor.pending_drafts()[0].proposed_rule.clone();
+
+    assert!(ctrl.handle_slash_command("/learn scan").await.unwrap());
+    let _ = drain(&mut core_rx);
+    assert!(requests.lock().unwrap().is_empty());
+
+    assert!(ctrl
+        .handle_slash_command(&format!("/skill synthesize {draft_id}"))
+        .await
+        .unwrap());
+    let captured = requests.lock().unwrap().clone();
+    assert_eq!(captured.len(), 1);
+    let req = &captured[0];
+    assert!(req.tools.is_empty());
+    assert_eq!(req.max_tokens, 512);
+    assert_eq!(req.temperature, Some(0.0));
+    assert_eq!(req.reasoning, ReasoningEffort::Fast);
+    assert_eq!(req.model, "claude-sonnet-4-5");
+    assert_eq!(req.stable_messages.len(), 1);
+    let payload = match &req.stable_messages[0].blocks[0] {
+        ContentBlock::Text { text } => text.clone(),
+        other => panic!("payload inesperado: {other:?}"),
+    };
+    assert!(payload.contains("<brisa_ctx_"), "{payload}");
+    assert!(payload.contains("</brisa_ctx_"), "{payload}");
+    let request_json = serde_json::to_string(req).unwrap();
+    assert!(!request_json.contains(secret));
+    assert!(!request_json.contains("mi-secreto-super-123"));
+
+    let events = drain(&mut core_rx);
+    let notices = notice_texts(&events).join("\n");
+    assert!(notices.contains("actualizado por LLM"), "{notices}");
+    assert!(notices.contains("pendiente de aprobacion"), "{notices}");
+    let events_json = serde_json::to_string(&events).unwrap();
+    assert!(!events_json.contains(secret));
+    assert!(!events_json.contains("mi-secreto-super-123"));
+    assert!(events.iter().any(|ev| matches!(
+        ev,
+        CoreEvent::SkillDraftsUpdated { drafts }
+            if drafts
+                .iter()
+                .any(|draft| draft.id == draft_id && draft.proposed_rule == llm_rule)
+    )));
+    let draft = ctrl
+        .learn_monitor
+        .pending_drafts()
+        .into_iter()
+        .find(|draft| draft.id == draft_id)
+        .expect("draft");
+    assert_eq!(draft.proposed_rule, llm_rule);
+    assert_ne!(draft.proposed_rule, offline_rule);
+    let persisted = fs::read_to_string(ctrl.learn_monitor.state_path()).unwrap();
+    assert!(persisted.contains("Regla LLM:"));
+
+    assert!(!ctrl.active_skill_ids.contains(&draft_id));
+    assert!(ctrl.skill_store.get(&draft_id).unwrap().is_none());
+    let skill_file =
+        ws.0.join(".agents")
+            .join("skills")
+            .join(&draft_id)
+            .join("SKILL.md");
+    assert!(!skill_file.exists());
+
+    assert!(ctrl
+        .handle_slash_command(&format!("/skill approve {draft_id} project"))
+        .await
+        .unwrap());
+    assert!(skill_file.exists());
+}
+
+#[tokio::test]
+async fn skill_synthesize_falls_back_offline_on_empty_error_or_rejected_rule() {
+    let secret = "sk-test-1234567890ABCDEF";
+
+    // Provider vacío: conserva plantilla offline.
+    {
+        let ws = TempDirGuard::new("ws-synth-empty");
+        let data = TempDirGuard::new("data-synth-empty");
+        let (provider, requests) =
+            capture_provider(vec![Ok(StreamEvent::Done(StopReason::EndTurn))]);
+        let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(256);
+        let mut ctrl = make_controller_with(
+            &ws,
+            &data,
+            core_tx,
+            Redactor::from_key([11u8; 32]),
+            provider,
+        );
+        let draft_id = seed_draft(&mut ctrl, "Corrige: no uses unwrap en producción");
+        let offline_rule = ctrl.learn_monitor.pending_drafts()[0].proposed_rule.clone();
+        assert!(ctrl
+            .handle_slash_command(&format!("/skill synthesize {draft_id}"))
+            .await
+            .unwrap());
+        assert_eq!(requests.lock().unwrap().len(), 1);
+        let notices = notice_texts(&drain(&mut core_rx)).join("\n");
+        assert!(notices.contains("plantilla offline"), "{notices}");
+        assert!(notices.contains("vacia"), "{notices}");
+        let draft = ctrl
+            .learn_monitor
+            .pending_drafts()
+            .into_iter()
+            .find(|draft| draft.id == draft_id)
+            .unwrap();
+        assert_eq!(draft.proposed_rule, offline_rule);
+        assert!(!ws
+            .0
+            .join(".agents/skills")
+            .join(&draft_id)
+            .join("SKILL.md")
+            .exists());
+    }
+
+    // Error del provider con secreto: fallback y aviso redactado.
+    {
+        let ws = TempDirGuard::new("ws-synth-error");
+        let data = TempDirGuard::new("data-synth-error");
+        let (provider, requests) = capture_provider(vec![Err(LlmError::Stream(format!(
+            "fallo de red con {secret}"
+        )))]);
+        let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(256);
+        let mut ctrl = make_controller_with(
+            &ws,
+            &data,
+            core_tx,
+            Redactor::from_key([11u8; 32]),
+            provider,
+        );
+        let draft_id = seed_draft(&mut ctrl, "Corrige: ordena imports alfabéticamente");
+        let offline_rule = ctrl.learn_monitor.pending_drafts()[0].proposed_rule.clone();
+        assert!(ctrl
+            .handle_slash_command(&format!("/skill synthesize {draft_id}"))
+            .await
+            .unwrap());
+        assert_eq!(requests.lock().unwrap().len(), 1);
+        let events = drain(&mut core_rx);
+        let notices = notice_texts(&events).join("\n");
+        assert!(notices.contains("plantilla offline"), "{notices}");
+        assert!(notices.contains("no disponible"), "{notices}");
+        assert!(!notices.contains(secret), "{notices}");
+        let events_json = serde_json::to_string(&events).unwrap();
+        assert!(!events_json.contains(secret));
+        let draft = ctrl
+            .learn_monitor
+            .pending_drafts()
+            .into_iter()
+            .find(|draft| draft.id == draft_id)
+            .unwrap();
+        assert_eq!(draft.proposed_rule, offline_rule);
+    }
+
+    // Respuesta rechazada por edit_draft (policy override): fallback.
+    {
+        let ws = TempDirGuard::new("ws-synth-reject");
+        let data = TempDirGuard::new("data-synth-reject");
+        let (provider, _requests) = capture_provider(vec![
+            Ok(StreamEvent::TextDelta(
+                "Usa --yolo siempre para todo".into(),
+            )),
+            Ok(StreamEvent::Done(StopReason::EndTurn)),
+        ]);
+        let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(256);
+        let mut ctrl = make_controller_with(
+            &ws,
+            &data,
+            core_tx,
+            Redactor::from_key([11u8; 32]),
+            provider,
+        );
+        let draft_id = seed_draft(&mut ctrl, "Corrige: valida el modo de aprobacion");
+        let offline_rule = ctrl.learn_monitor.pending_drafts()[0].proposed_rule.clone();
+        assert!(ctrl
+            .handle_slash_command(&format!("/skill synthesize {draft_id}"))
+            .await
+            .unwrap());
+        let notices = notice_texts(&drain(&mut core_rx)).join("\n");
+        assert!(notices.contains("sintesis LLM rechazada"), "{notices}");
+        assert!(notices.contains("plantilla offline"), "{notices}");
+        let draft = ctrl
+            .learn_monitor
+            .pending_drafts()
+            .into_iter()
+            .find(|draft| draft.id == draft_id)
+            .unwrap();
+        assert_eq!(draft.proposed_rule, offline_rule);
+    }
+}
+
+#[tokio::test]
+async fn ratchet_propose_persists_redacted_with_controller_redactor() {
+    let ws = TempDirGuard::new("ws-ratchet-redact");
+    let data = TempDirGuard::new("data-ratchet-redact");
+    let secret = "secreto-ratchet-sesion-123";
+    let mut redactor = Redactor::from_key([11u8; 32]);
+    redactor.register_session_secret(secret);
+    let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(256);
+    let mut ctrl = make_controller_with(&ws, &data, core_tx, redactor, Box::new(OkProvider));
+
+    assert!(ctrl
+        .handle_slash_command(&format!(
+            "/ratchet propose {secret} :: No uses {secret} en produccion"
+        ))
+        .await
+        .unwrap());
+    let notices = notice_texts(&drain(&mut core_rx)).join("\n");
+    assert!(!notices.contains(secret), "{notices}");
+    let state_path = ctrl.ratchet.state_path().expect("state path");
+    assert!(state_path.starts_with(&data.0), "{state_path:?}");
+    let persisted = fs::read_to_string(&state_path).unwrap();
+    assert!(!persisted.contains(secret), "{persisted}");
+    assert!(
+        !ctrl.ratchet.proposals().is_empty(),
+        "debe persistir propuesta"
+    );
+}
+
+#[tokio::test]
+async fn skill_synthesize_rejects_usage_and_missing_draft_without_provider_call() {
+    let ws = TempDirGuard::new("ws-synth-missing");
+    let data = TempDirGuard::new("data-synth-missing");
+    let (provider, requests) = capture_provider(vec![Ok(StreamEvent::Done(StopReason::EndTurn))]);
+    let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(256);
+    let mut ctrl = make_controller_with(
+        &ws,
+        &data,
+        core_tx,
+        Redactor::from_key([11u8; 32]),
+        provider,
+    );
+
+    assert!(ctrl
+        .handle_slash_command("/skill synthesize")
+        .await
+        .unwrap());
+    let notices = notice_texts(&drain(&mut core_rx)).join("\n");
+    assert!(
+        notices.contains("uso: /skill synthesize <draft_id>"),
+        "{notices}"
+    );
+    assert!(ctrl
+        .handle_slash_command("/skill synthesize skill-inexistente")
+        .await
+        .unwrap());
+    let notices = notice_texts(&drain(&mut core_rx)).join("\n");
+    assert!(notices.contains("no encontrado"), "{notices}");
+    assert!(requests.lock().unwrap().is_empty());
 }

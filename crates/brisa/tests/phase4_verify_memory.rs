@@ -546,6 +546,74 @@ async fn ratchet_slash_propose_list_approve_reject_never_modifies_repo() {
 }
 
 #[tokio::test]
+async fn ratchet_persists_across_controller_restart_and_not_in_repo() {
+    let ws = TempDirGuard::new("ws-ratchet-persist");
+    let data = TempDirGuard::new("data-ratchet-persist");
+    fs::create_dir_all(ws.0.join("src")).unwrap();
+    fs::write(
+        ws.0.join("src").join("demo.rs"),
+        "fn a() { persist_call(); }\nfn b() { persist_call(); }\n",
+    )
+    .unwrap();
+    let before = snapshot_files(&ws.0);
+
+    let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(256);
+    let mut ctrl = make_controller(&ws, &data, core_tx);
+    assert!(ctrl
+        .handle_slash_command("/ratchet propose persist_call :: No uses persist_call")
+        .await
+        .unwrap());
+    let _ = drain_notices(&mut core_rx);
+    let ids: Vec<String> = ctrl
+        .ratchet
+        .proposals()
+        .iter()
+        .map(|proposal| proposal.id.clone())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    let state_path = ctrl.ratchet.state_path().expect("state path");
+    assert!(state_path.starts_with(&data.0), "{state_path:?}");
+    assert!(state_path.exists(), "{state_path:?}");
+    let persisted = fs::read_to_string(&state_path).unwrap();
+    for id in &ids {
+        assert!(persisted.contains(id), "{persisted}");
+    }
+    assert_eq!(snapshot_files(&ws.0), before);
+    assert!(!ws.0.join("ratchet-state.json").exists());
+    drop(ctrl);
+
+    let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(256);
+    let mut ctrl = make_controller(&ws, &data, core_tx);
+    assert_eq!(ctrl.ratchet.proposals().len(), 2);
+    assert!(ctrl.handle_slash_command("/ratchet list").await.unwrap());
+    let notices = drain_notices(&mut core_rx);
+    for id in &ids {
+        assert!(notices.contains(id), "{notices}");
+    }
+    assert!(notices.contains("estado=Pending"), "{notices}");
+    assert!(ctrl
+        .handle_slash_command(&format!("/ratchet approve {}", ids[0]))
+        .await
+        .unwrap());
+    let notices = drain_notices(&mut core_rx);
+    assert!(notices.contains("aprobada"), "{notices}");
+    assert_eq!(ctrl.ratchet.decisions().len(), 1);
+    drop(ctrl);
+
+    let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(256);
+    let mut ctrl = make_controller(&ws, &data, core_tx);
+    assert_eq!(ctrl.ratchet.decisions().len(), 1);
+    assert!(ctrl
+        .handle_slash_command(&format!("/ratchet reject {}", ids[1]))
+        .await
+        .unwrap());
+    let notices = drain_notices(&mut core_rx);
+    assert!(notices.contains("rechazada"), "{notices}");
+    assert_eq!(ctrl.ratchet.decisions().len(), 2);
+    assert_eq!(snapshot_files(&ws.0), before);
+}
+
+#[tokio::test]
 async fn correction_and_mid_session_activation_update_skill_metrics_once() {
     let ws = TempDirGuard::new("ws-metrics");
     let data = TempDirGuard::new("data-metrics");

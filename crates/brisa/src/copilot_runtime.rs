@@ -20,14 +20,15 @@ use brisa_core::tools::{
 };
 use brisa_core::undo::{FileDeltaSnapshot, UndoQuotaConfig, UndoStore};
 use brisa_learn::{
-    approve_draft, compute_snapshot, discard_draft, edit_draft, DraftEdit, LearnError,
-    LearnMonitor, MemoryStore, RatchetEscalator, RatchetTrigger, SignalKind, SkillMetricsStore,
-    SkillProposal, SkillScope, SkillStore, DEFAULT_WINDOW_DAYS,
+    approve_draft, build_synthesis_payload, compute_snapshot, discard_draft, edit_draft, DraftEdit,
+    LearnError, LearnMonitor, MemoryStore, RatchetEscalator, RatchetTrigger, SignalKind,
+    SkillMetricsStore, SkillProposal, SkillScope, SkillStore, DEFAULT_WINDOW_DAYS,
+    MAX_DRAFT_RULE_CHARS,
 };
 use brisa_llm::{
     synthesize_steering_tool_results, CacheCatalog, CancellationController, CanonicalMessage,
-    CanonicalRequest, ContentBlock, LlmProvider, ProviderFamily, Role, SteeringDisposition,
-    StopReason, StreamEvent, TokenUsage, ToolSpec,
+    CanonicalRequest, ContentBlock, LlmProvider, ProviderFamily, ReasoningEffort, Role,
+    SteeringDisposition, StopReason, StreamEvent, TokenUsage, ToolSpec,
 };
 use brisa_tui::{
     ActiveTab, CoreEvent, HddViewState, ProgressView, SkillDraftView, SkillEntryView, StepView,
@@ -37,7 +38,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, watch};
 
 pub struct CopilotConfig {
@@ -194,8 +195,12 @@ impl CopilotController {
         .map_err(|e| learning_runtime::sanitize_and_redact(&redactor, &e.to_string()))?;
         let memory_store = MemoryStore::new(&cfg.brisa_data_dir, &cfg.workspace_root)
             .map_err(|e| learning_runtime::sanitize_and_redact(&redactor, &e.to_string()))?;
-        let ratchet =
-            RatchetEscalator::new(&cfg.workspace_root).with_brisa_data_dir(&cfg.brisa_data_dir);
+        let ratchet = RatchetEscalator::open_with_redactor(
+            &cfg.workspace_root,
+            &cfg.brisa_data_dir,
+            redactor.clone(),
+        )
+        .map_err(|e| learning_runtime::sanitize_and_redact(&redactor, &e.to_string()))?;
 
         let autonomous =
             AutonomousRuntime::new(cfg.workspace_root.clone(), cfg.brisa_data_dir.clone())?;
@@ -804,7 +809,7 @@ impl CopilotController {
     }
 
     async fn handle_skill_slash(&mut self, rest: &str) {
-        const USAGE: &str = "uso: /skill <list|show <id>|edit <id> <archivo.md>|enable <id>|disable <id>|remove <id>|reset-metrics|approve <draft_id> [project|global|repo-private]|discard <draft_id>|edit-draft <draft_id> <texto>|capture <texto>|trust [approve [confirm]]>";
+        const USAGE: &str = "uso: /skill <list|show <id>|edit <id> <archivo.md>|enable <id>|disable <id>|remove <id>|reset-metrics|approve <draft_id> [project|global|repo-private]|discard <draft_id>|edit-draft <draft_id> <texto>|synthesize <draft_id>|capture <texto>|trust [approve <token>]>";
         let mut parts = rest.splitn(2, char::is_whitespace);
         let sub = parts.next().unwrap_or("").trim();
         let arg = parts.next().unwrap_or("").trim();
@@ -1035,6 +1040,14 @@ impl CopilotController {
                     Err(e) => self.notice(&format!("error /skill edit-draft: {e}")).await,
                 }
             }
+            "synthesize" => {
+                let tokens: Vec<&str> = arg.split_whitespace().collect();
+                if tokens.len() != 1 {
+                    self.notice("uso: /skill synthesize <draft_id>").await;
+                    return;
+                }
+                self.handle_synthesize_draft(tokens[0]).await;
+            }
             "capture" => {
                 if arg.is_empty() {
                     self.notice("uso: /skill capture <texto>").await;
@@ -1171,6 +1184,131 @@ impl CopilotController {
                 .await;
             }
         }
+    }
+
+    async fn handle_synthesize_draft(&mut self, draft_id: &str) {
+        let proposal = match self
+            .learn_monitor
+            .pending_proposals()
+            .iter()
+            .find(|proposal| proposal.id == draft_id)
+        {
+            Some(proposal) => proposal.clone(),
+            None => {
+                self.notice(&format!("borrador '{draft_id}' no encontrado"))
+                    .await;
+                return;
+            }
+        };
+        let synthesized = match self.synthesize_proposal_with_provider(&proposal).await {
+            Ok(text) => text,
+            Err(err) => {
+                let safe = learning_runtime::sanitize_and_redact(&self.redactor, &err);
+                self.notice(&format!(
+                    "sintesis LLM no disponible ({safe}); se conserva la plantilla offline del borrador."
+                ))
+                .await;
+                return;
+            }
+        };
+        let edit = DraftEdit {
+            proposed_rule: Some(synthesized),
+            ..DraftEdit::default()
+        };
+        let now = now_unix_ms();
+        match edit_draft(&mut self.learn_monitor, draft_id, edit, now) {
+            Ok(updated) => {
+                self.emit_learning_updates().await;
+                self.notice(&format!(
+                    "Borrador {} actualizado por LLM (pendiente de aprobacion).",
+                    updated.id
+                ))
+                .await;
+            }
+            Err(err) => {
+                let safe = learning_runtime::sanitize_and_redact(&self.redactor, &err.to_string());
+                self.notice(&format!(
+                    "sintesis LLM rechazada ({safe}); se conserva la plantilla offline del borrador."
+                ))
+                .await;
+            }
+        }
+    }
+
+    async fn synthesize_proposal_with_provider(
+        &self,
+        proposal: &SkillProposal,
+    ) -> Result<String, String> {
+        const MAX_RAW_SYNTH_CHARS: usize = 8192;
+        const SYNTH_TIMEOUT: Duration = Duration::from_secs(30);
+        let payload = build_synthesis_payload(proposal, &self.redactor);
+        let model = std::env::var("BRISA_LEARN_SYNTH_MODEL")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| self.model.clone());
+        let mut req = CanonicalRequest::new(
+            model,
+            "Sintetiza una regla breve y reutilizable en espanol para evitar una correccion recurrente. Responde solo con la regla, sin politicas de seguridad ni secretos.",
+        );
+        req.tools = Vec::new();
+        req.max_tokens = 512;
+        req.temperature = Some(0.0);
+        req.reasoning = ReasoningEffort::Fast;
+        req.stable_messages = vec![CanonicalMessage::user_text(payload)];
+        let (tx, mut rx) = mpsc::channel(64);
+        let (cancel_ctrl, cancel_sig) = CancellationController::new();
+        let stream_fut = self.provider.stream(&req, tx, cancel_sig);
+        let collect = async {
+            tokio::pin!(stream_fut);
+            let mut stream_done = false;
+            let mut rx_open = true;
+            let mut text = String::new();
+            while !(stream_done && !rx_open) {
+                tokio::select! {
+                    biased;
+                    res = &mut stream_fut, if !stream_done => {
+                        stream_done = true;
+                        let _meta = res.map_err(|e| {
+                            learning_runtime::sanitize_and_redact(&self.redactor, &e.to_string())
+                        })?;
+                    }
+                    maybe = rx.recv(), if rx_open => {
+                        match maybe {
+                            Some(Ok(StreamEvent::TextDelta(delta))) => {
+                                text.push_str(&delta);
+                                if text.chars().count() > MAX_RAW_SYNTH_CHARS {
+                                    return Err("respuesta LLM demasiado larga".to_string());
+                                }
+                            }
+                            Some(Ok(_)) => {}
+                            Some(Err(e)) => {
+                                return Err(learning_runtime::sanitize_and_redact(
+                                    &self.redactor,
+                                    &e.to_string(),
+                                ));
+                            }
+                            None => {
+                                rx_open = false;
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(text)
+        };
+        let raw = match tokio::time::timeout(SYNTH_TIMEOUT, collect).await {
+            Ok(result) => result?,
+            Err(_) => {
+                cancel_ctrl.cancel();
+                return Err("timeout de sintesis LLM".to_string());
+            }
+        };
+        let clean = learning_runtime::sanitize_and_redact(&self.redactor, &raw);
+        let trimmed = clean.trim();
+        if trimmed.is_empty() {
+            return Err("respuesta LLM vacia".to_string());
+        }
+        Ok(trimmed.chars().take(MAX_DRAFT_RULE_CHARS).collect())
     }
 
     async fn handle_learn_slash(&mut self, rest: &str) {
