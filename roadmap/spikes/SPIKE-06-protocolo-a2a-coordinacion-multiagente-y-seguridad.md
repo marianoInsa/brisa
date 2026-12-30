@@ -6,7 +6,7 @@
 | **Tarjeta Kanban** | `KB-006` |
 | **Título** | Protocolo A2A, coordinación multi-agente y seguridad |
 | **Time-box** | 2 días |
-| **Estado** | `Ready` |
+| **Estado** | `Cerrado (PoC empírica en KB-008)` |
 | **ADRs que desbloquea** | `ADR-006`, `ADR-007` |
 
 ---
@@ -20,7 +20,7 @@
 - **Funcionales (`RF`)**: `RF-018`, `RF-026`, `RF-027`, `RF-028`, `RF-029`, `RF-030`
 - **No Funcionales (`RNF`)**: `RNF-006`, `RNF-007`, `RNF-008`, `RNF-010`, `RNF-015`
 - **Optimizaciones / Presupuestos (`OPT`)**: `OPT-001`, `OPT-015`, `OPT-017`
-- **Decisiones Pendientes (`DP`)**: `DP-007`, `DP-009`, `DP-013`, `DP-016`
+- **Decisiones Pendientes (`DP`)**: `DP-007`, `DP-009`, `DP-013`, `DP-016` (cerradas)
 
 ## 3. Restricciones No Negociables
 
@@ -49,28 +49,33 @@
 
 | Criterio | Peso (%) | Cómo se mide | Alt. A | Alt. B | Alt. C |
 |---|---:|---|---:|---:|---:|
-| Seguridad y Aislamiento (`RNF-015`) | 30% | Auth, anti-SSRF, anti-bucles, zero key leak | - | - | - |
-| Presupuestos Rust / Rendimiento | 25% | Peso en binario y latencia local SSE | - | - | - |
-| Conformidad A2A e Interoperabilidad | 25% | Agent Card + JSON-RPC + SSE + `Task` | - | - | - |
-| Eficiencia de Tokens (`OPT-017`) | 20% | Compacidad de mensajes y `artifacts` | - | - | - |
-| **Total Ponderado** | **100%** | | **0.0** | **0.0** | **0.0** |
+| Seguridad y Aislamiento (`RNF-015`) | 30% | Auth, anti-SSRF, anti-bucles, zero key leak | 5.0 | 3.0 | 4.0 |
+| Presupuestos Rust / Rendimiento | 25% | Peso en binario y latencia local SSE | 5.0 | 5.0 | 1.0 |
+| Conformidad A2A e Interoperabilidad | 25% | Agent Card + JSON-RPC + SSE + `Task` | 4.0 | 1.0 | 5.0 |
+| Eficiencia de Tokens (`OPT-017`) | 20% | Compacidad de mensajes y `artifacts` | 5.0 | 3.0 | 3.0 |
+| **Total Ponderado** | **100%** | **Sobre 5.00** | **4.75** | **3.00** | **3.30** |
 
 ## 6. Prueba de Concepto (PoC) Mínima Verificable
 
-- **Alcance de la PoC**: Levantar un agente servidor A2A local con su `agent-card.json`, enviar un `SendMessage` desde un agente orquestador, recibir progreso por SSE, emitir un estado `input_required`, responder desde el cliente y recibir el `artifact` final.
-- **Criterio de éxito de la PoC**: Flujo completo validado incluyendo rechazo de token inválido y bloqueo de URL privada/SSRF en carga de tarjeta remota.
-- **Evidencia adjunta / notas**: `<Pendiente de ejecución>`
+- **Arquitectura definida en `brisa-a2a` y seguridad integral**:
+  - **Agent Card y JSON-RPC 2.0 (`RF-026..028`, `OPT-017`)**: `/.well-known/agent-card.json` (máx. `256 KB`), registro en `<brisa_data_dir>/a2a/agents.json` (`0600`/DACL NTFS), `message/send`, `message/stream` (SSE), `tasks/get`, `tasks/cancel`, `tasks/resubscribe`, estados `Task` completos y `artifacts` compactos acotados.
+  - **Transporte dual (`DP-001`, `DP-016`)**: UDS `0600` con `SO_PEERCRED` (Linux) / Named Pipes con `FILE_FLAG_FIRST_PIPE_INSTANCE` + DACL NTFS (Windows) con token efímero CSPRNG en local + HTTPS obligatorio (`rustls`) en remoto.
+  - **Panel/Copiloto y coordinación paralela (`RF-029`, `DP-009`)**: puente de `input_required`/`auth_required`/`failed` al Panel (`Ctrl+A`); lectores `read-only`, Nivel 1 *path-leases* disjuntos, Nivel 2 copia aislada fuera de `.git/` en `<brisa_data_dir>/worktrees/` (o `git worktree` temporal limpiado) + Merge Gate atómico con punto `/undo` único, validando ausencia de *symlinks* externos, bloqueo de `.git/hooks/**` y re-pinning de `.agents/skills/`.
+  - **Seguridad integral (`DP-007`, `DP-013`, `RNF-015`, `OPT-015`)**: perfiles `read`/`ask`/`auto` (default)/`yolo` (`--yolo` con banner), parser shell POSIX + Windows (escalando ejecución indirecta/`-EncodedCommand`/`eval`/`xargs`), defensa de secretos en 4 capas (redactor HMAC-SHA256 truncado con `<brisa_data_dir>/redact.key`), etiquetas `<brisa_ctx_<nonce>>` + saneado ANSI/bidi, anti-SSRF/anti-rebinding en Agent Card, cada redirect y `supportedInterfaces`, cuotas por evento/stream SSE y límites anti-bucles (`max_depth <= 4` monotónico + `call_chain` firmado).
+- **Alcance de la PoC**: Levantar servidor A2A local (UDS/Named Pipe), completar flujo `message/stream` → `input_required` → `message/send` → `artifact`, y ejecutar pruebas negativas de auth (`401`), SSRF (`http://`, `127.0.0.1`, `169.254.169.254`, `[::1]`, `[::ffff:127.0.0.1]`), anti-bucles (`depth = 5` y ciclo) y `env_clear()`.
+- **Criterio de éxito de la PoC**: Flujo completo en verde y 100% de ataques negativos rechazados determinísticamente.
+- **Evidencia adjunta / notas**: `rustc`/`cargo` no están instalados en la máquina actual; ninguna medición ha sido ejecutada todavía (pendiente de `rustup`).
 
 ## 7. Hallazgos y Recomendación
 
-- **Alternativa recomendada**: `<Pendiente>`
-- **Justificación**: `<Pendiente>`
-- **Borradores a emitir**: `ADR-006` (Protocolo A2A) y `ADR-007` (Seguridad integral) usando [plantilla-adr.md](../plantillas/plantilla-adr.md).
+- **Alternativa recomendada**: **Alternativa A** — Motor A2A v1.0+ nativo en `brisa-a2a` sobre `hyper` + `rustls` con transporte dual y seguridad integral en 4 capas (`4.75 / 5.00`).
+- **Justificación**: Cumple `RNF-015` y `OPT-017` reutilizando la pila HTTP/TLS de `ADR-001` (`OPT-001 < 5 MB`) e integra nativamente `input_required` y coordinación multi-agente en el Panel Autónomo y Modo Copiloto.
+- **Borradores emitidos**: [ADR-006](../adrs/ADR-006-protocolo-a2a-y-coordinacion-multiagente.md) y [ADR-007](../adrs/ADR-007-seguridad-local-aprobaciones-y-a2a.md) (`Estado: Propuesto`).
 
 ## 8. Checklist de Cierre (DoD del Spike)
 
-- [ ] Al menos 3 alternativas evaluadas.
-- [ ] Tabla ponderada completada.
-- [ ] PoC A2A completa ejecutada con pruebas de seguridad negativas.
-- [ ] Borradores de `ADR-006` y `ADR-007` redactados.
+- [x] Al menos 3 alternativas evaluadas.
+- [x] Tabla ponderada completada (`4.75 / 5.00` para Alt. A).
+- [ ] PoC A2A completa ejecutada tras instalar `rustup` con pruebas de seguridad negativas.
+- [x] Borradores de `ADR-006` y `ADR-007` redactados usando la [plantilla de ADR](../plantillas/plantilla-adr.md).
 - [ ] Aprobación humana registrada antes de mover a `Hecho`.

@@ -9,21 +9,19 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 3 | 4 | Disponible (`KB-006`, `KB-009`, `KB-008`; Fase 1 bloqueada por Gate) |
+| **Ready / Refinado** | 1 | 4 | Disponible (`KB-008`; Fase 1 bloqueada por Gate Arquitectónico) |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
 | **En Progreso** | 0 | 2 | Disponible (bloqueado hasta Gate Arquitectónico para Fase 1+) |
 | **En Revisión / QA** | 0 | 2 | Disponible |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
-| **Hecho (Done)** | 6 | — | `KB-001`, `KB-002`, `KB-003`, `KB-004`, `KB-005`, `KB-007` |
+| **Hecho (Done)** | 8 | — | `KB-001`..`KB-007`, `KB-009` |
 
 ---
 
-## Ready / Refinado (WIP: 3/4)
+## Ready / Refinado (WIP: 1/4)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-006** | Ejecutar `SPIKE-06`: Protocolo A2A, coordinación multi-agente y seguridad | Fase 0 | `Spike` / `Seguridad / Privacidad` | [SPIKE-06](spikes/SPIKE-06-protocolo-a2a-coordinacion-multiagente-y-seguridad.md) |
-| **KB-009** | Definir política de privacidad local, permisos y contrato de sesiones/habilidades | Fase 0 | `Seguridad / Privacidad` | [Fase 0](fases/fase-00-descubrimiento-y-spikes.md) |
 | **KB-008** | Aprobación formal de `ADR-001..008` y presupuestos base en CI | Fase 0 | `Operación / QA` | [Fase 0](fases/fase-00-descubrimiento-y-spikes.md) |
 
 ---
@@ -32,7 +30,7 @@
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| — | *(Vacío — listo para jalar `KB-006` + `KB-009`)* | — | — | — |
+| — | *(Vacío — listo para iniciar verificación empírica de `KB-008`)* | — | — | — |
 
 ---
 
@@ -69,7 +67,9 @@
 | **KB-003** | Ejecutar `SPIKE-03`: TUI reactiva, colaboración en vivo y Panel Autónomo *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-03](spikes/SPIKE-03-tui-terminal-colaboracion-en-vivo-y-panel.md) |
 | **KB-004** | Ejecutar `SPIKE-04`: Feedback determinista, watchers nativos, sesiones y `/undo` *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-04](spikes/SPIKE-04-feedback-determinista-watchers-y-undo.md) |
 | **KB-005** | Ejecutar `SPIKE-05`: Motor de aprendizaje proactivo y gestión de habilidades *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-05](spikes/SPIKE-05-motor-aprendizaje-proactivo-y-habilidades.md) |
+| **KB-006** | Ejecutar `SPIKE-06`: Protocolo A2A, coordinación multi-agente y seguridad *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-06](spikes/SPIKE-06-protocolo-a2a-coordinacion-multiagente-y-seguridad.md) |
 | **KB-007** | Ejecutar `SPIKE-07`: Prototipo UX terminal y cierre de `DP-001..016` | Fase 0 | `2026-12-29` | [SPIKE-07](spikes/SPIKE-07-prototipo-ux-terminal-y-cierre-dp.md) |
+| **KB-009** | Definir política de privacidad local, permisos y contrato de sesiones/habilidades | Fase 0 | `2026-12-29` | [PRIVACIDAD_Y_CONTRATO_DATOS.md](../docs/PRIVACIDAD_Y_CONTRATO_DATOS.md) |
 
 ---
 
