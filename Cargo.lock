@@ -92,7 +92,10 @@ dependencies = [
 name = "brisa-learn"
 version = "0.1.0"
 dependencies = [
+ "brisa-core",
  "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
