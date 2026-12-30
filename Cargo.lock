@@ -57,7 +57,21 @@ dependencies = [
 name = "brisa-a2a"
 version = "0.1.0"
 dependencies = [
+ "brisa-core",
+ "bytes",
+ "futures-util",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "rustls",
+ "rustls-pki-types",
  "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-rustls",
+ "webpki-roots",
 ]
 
 [[package]]
