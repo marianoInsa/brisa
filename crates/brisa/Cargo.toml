@@ -16,3 +16,9 @@ brisa-learn.workspace = true
 brisa-tui.workspace = true
 tokio.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+http-body-util.workspace = true
+hyper = { version = "1", default-features = false, features = ["server", "http1"] }
+hyper-util.workspace = true
