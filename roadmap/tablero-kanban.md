@@ -1,7 +1,7 @@
 # Tablero Kanban Maestro — Brisa
 
 > Reglas de flujo, límites WIP y políticas DoR/DoD en [kanban-operativo.md](kanban-operativo.md).  
-> **Gate Arquitectónico superado (2026-12-29)**: `ADR-001`..`ADR-008` aprobados y PoCs verificadas. Implementación habilitada.
+> **Gate Arquitectónico superado (2026-12-29)**: `ADR-001`..`ADR-010` aprobados y PoCs verificadas. Implementación habilitada.
 
 ---
 
@@ -9,20 +9,19 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 4 | 4 | Lleno (`KB-011`, `KB-012`, `KB-013`, `KB-014`) |
+| **Ready / Refinado** | 3 | 4 | Disponible (`KB-012`, `KB-013`, `KB-014`) |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
 | **En Progreso** | 0 | 2 | Disponible |
 | **En Revisión / QA** | 0 | 2 | Disponible |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
-| **Hecho (Done)** | 10 | — | `KB-001`..`KB-010` |
+| **Hecho (Done)** | 13 | — | `KB-001`..`KB-011`, `KB-042`, `KB-043` |
 
 ---
 
-## Ready / Refinado (WIP: 4/4)
+## Ready / Refinado (WIP: 3/4)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-011** | Capa multi-proveedor LLM, HTTP/TLS persistente, SSE streaming y catálogo de prompt caching | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 | **KB-012** | Núcleo mínimo de herramientas, concurrencia paralela de lecturas y modo `--plain`/one-shot | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 | **KB-013** | Sesiones persistentes *append-only* (`resume`/`fork`/`handoff`), crash recovery y `usage.jsonl` | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 | **KB-014** | Motor de seguridad base: modos de aprobación, aislamiento de API keys y anti-injection | Fase 1 | `Seguridad / Privacidad` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
@@ -75,6 +74,9 @@
 | **KB-008** | Aprobación formal de `ADR-001..008` y presupuestos base en CI | Fase 0 | `2026-12-29` | [adrs/README.md](adrs/README.md) |
 | **KB-009** | Definir política de privacidad local, permisos y contrato de sesiones/habilidades | Fase 0 | `2026-12-29` | [PRIVACIDAD_Y_CONTRATO_DATOS.md](../docs/PRIVACIDAD_Y_CONTRATO_DATOS.md) |
 | **KB-010** | Scaffolding workspace Rust, CI (`test`/`clippy`/`fmt`) y gates de presupuesto (`OPT-001..004`) | Fase 1 | `2026-12-29` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| **KB-011** | Capa multi-proveedor LLM, HTTP/TLS persistente, SSE streaming y catálogo de prompt caching | Fase 1 | `2026-12-30` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| **KB-042** | Ejecutar `SPIKE-08` (PoC empírica) y borrador `ADR-011`: Motor TDD estricto anti-trampa | Fase 1 | `2026-12-30` | [SPIKE-08](spikes/SPIKE-08-motor-tdd-estricto-anti-trampa.md) |
+| **KB-043** | Núcleo `brisa-core::tdd`: Typestate, bloqueo archivo/`#[cfg(test)]`, CAS `O_NOFOLLOW`, `run_tests` anti-spoofing y trampolín safe Landlock | Fase 1 | `2026-12-30` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 
 ---
 
@@ -83,7 +85,7 @@
 ### Fase 1 — Fundaciones Rust, Multi-Proveedor y Núcleo del Harness
 | ID | Título | Clase | Referencia |
 |---|---|---|---|
-| — | *(Todas las tarjetas de Fase 1 en `Ready` o `En Progreso`)* | — | — |
+| — | *(Todas las tarjetas de Fase 1 en `Ready`, `En Progreso` o `Hecho`)* | — | — |
 
 ### Fase 2 — Colaboración en Vivo (Modo Copiloto) y Optimización de Tokens
 | ID | Título | Clase | Referencia |
@@ -93,6 +95,8 @@
 | **KB-017** | Optimizador de contexto: *Read Ledger* SHA-256, *outlines*, búsqueda nativa, *folding* y compactación | `Presupuesto / Rendimiento` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 | **KB-018** | Feedback determinista: bus de eventos, *Change Observer* + watcher nativo y chequeos *parse-only* | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 | **KB-019** | Snapshots locales no intrusivos para `/undo`, `/redo` y `/restore` sin modificar `.git` | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-039** | Motor HDD en Modo Copiloto: máquina de 10 estados, bloqueo pre-`DEV`, Matriz de Decisión (`Alt+M`), Crítico Adversarial y pipelining (`<= 2`) | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-044** | Integración TDD en Modo Copiloto TUI (`/tdd`, badge de fase, `/tdd strict`, `/tdd amend`) y acople con HDD `DEV`/`BACKTRACK` | `Feature P0` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 
 ### Fase 3 — Panel Autónomo Visual y Protocolo A2A
 | ID | Título | Clase | Referencia |
@@ -101,7 +105,9 @@
 | **KB-021** | Cliente y Servidor A2A embebidos: delegación `SendMessage`, streaming `Task` y `artifacts` | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-022** | Orquestador multi-agente concurrente vía A2A con control de conflictos y límites anti-bucles | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-023** | Panel de Control Visual TUI (Modo Autónomo): flujos, progreso, alertas y `input_required` A2A | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
-| **KB-024** | Continuidad bidireccional Panel Autónomo ↔ Modo Copiloto (*drill-down* y retorno sin pérdida) | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| **KB-024** | Continuidad bidireccional Panel Autónomo ↔ Modo Copiloto (*drill-down*, `/dispatch` y retorno sin pérdida) | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| **KB-040** | Fábrica Autónoma *Verification-First*: Coordinador no codificador (`mise`/`orders`), sin verificación no hay merge, Zonas Protegidas y *Pre-Flight* `auto-land` | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| **KB-045** | TDD Asimétrico *Two-Room* (Holdout privado en `<brisa_data_dir>`) y *Mutation-Lite* diff-scoped en Fábrica Autónoma | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 
 ### Fase 4 — Motor de Aprendizaje Proactivo y Habilidades
 | ID | Título | Clase | Referencia |
@@ -111,6 +117,7 @@
 | **KB-027** | Generador de borradores con evidencia trazable y flujo de aprobación humana explícita | `Feature P0` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
 | **KB-028** | Gestor centralizado de habilidades en terminal e indicador de habilidades activas en sesión | `Feature P0` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
 | **KB-029** | Métricas evolutivas y operativas integradas en el Panel Autónomo | `Feature P0` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
+| **KB-041** | Escalamiento determinístico de reglas (`RatchetEscalator` 3 niveles con HITL) y Habilidades de Verificación locales (`verify-*` `SKILL.md`) | `Feature P0` | [Fase 4](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) |
 
 ### Fase 5 — Hardening, Benchmarks y Validación de Uso Real
 | ID | Título | Clase | Referencia |
@@ -118,7 +125,7 @@
 | **KB-030** | Auditoría adversarial de seguridad, credenciales, *parse-only*, A2A (`RNF-015`) y privacidad | `Seguridad / Privacidad` | [Fase 5](fases/fase-05-hardening-benchmarks-y-validacion-uso-real.md) |
 | **KB-031** | Suite de verificación de presupuestos CI (`OPT-001..004`) y benchmarks pareados (`OPT-016`) | `Operación / QA` | [Fase 5](fases/fase-05-hardening-benchmarks-y-validacion-uso-real.md) |
 | **KB-032** | Pruebas E2E multi-proveedor (`CA-013`), E2E A2A (`CA-014`), crash recovery y `/undo` (`CA-011`) | `Operación / QA` | [Fase 5](fases/fase-05-hardening-benchmarks-y-validacion-uso-real.md) |
-| **KB-033** | Validación en uso real de `CA-001..014` y decisión Go/No-Go para Gate Release v1.0 | `Operación / QA` | [Fase 5](fases/fase-05-hardening-benchmarks-y-validacion-uso-real.md) |
+| **KB-033** | Validación en uso real de `CA-001..016` y decisión Go/No-Go para Gate Release v1.0 | `Operación / QA` | [Fase 5](fases/fase-05-hardening-benchmarks-y-validacion-uso-real.md) |
 
 ### Fase 6 — Evolución e Interoperabilidad (`P1` / `P2` Post-Release)
 | ID | Título | Clase | Referencia |

@@ -1,10 +1,10 @@
 # Matriz de Trazabilidad de Requisitos — Brisa
 
-Este documento verifica la cobertura del **100%** de los identificadores definidos en [docs/REQUISITOS_Y_PRESUPUESTOS.md](../docs/REQUISITOS_Y_PRESUPUESTOS.md): `RF-001..030`, `RNF-001..015`, `OPT-001..017` y `CA-001..014`.
+Este documento verifica la cobertura del **100%** de los identificadores definidos en [docs/REQUISITOS_Y_PRESUPUESTOS.md](../docs/REQUISITOS_Y_PRESUPUESTOS.md): `RF-001..040`, `RNF-001..015`, `OPT-001..017` y `CA-001..017`.
 
 ---
 
-## 1. Requisitos Funcionales (`RF-001` a `RF-030`)
+## 1. Requisitos Funcionales (`RF-001` a `RF-040`)
 
 | ID | Prioridad | Fase | Spike(s) | Tarjeta(s) Kanban |
 |---|---|---|---|---|
@@ -38,6 +38,16 @@ Este documento verifica la cobertura del **100%** de los identificadores definid
 | `RF-028` | `P0` | Fase 3 | `SPIKE-06` | `KB-021` |
 | `RF-029` | `P0` | Fase 3 | `SPIKE-06`, `SPIKE-07` | `KB-023`, `KB-024` |
 | `RF-030` | `P0` | Fase 3 | `SPIKE-06` | `KB-022` |
+| `RF-031` | `P0` | Fase 1, Fase 2 | `ADR-009` | `KB-014`, `KB-039` |
+| `RF-032` | `P0` | Fase 1, Fase 2 | `ADR-009` | `KB-011`, `KB-039` |
+| `RF-033` | `P0` | Fase 1, Fase 2 | `ADR-009` | `KB-011`, `KB-039` |
+| `RF-034` | `P0` | Fase 3 | `ADR-010` | `KB-022`, `KB-040` |
+| `RF-035` | `P0` | Fase 3 | `ADR-010` | `KB-023`, `KB-040` |
+| `RF-036` | `P0` | Fase 4 | `ADR-010` | `KB-041` |
+| `RF-037` | `P0` | Fase 4 | `ADR-010` | `KB-041` |
+| `RF-038` | `P0` | Fase 2, Fase 3 | `ADR-003`, `ADR-008`, `ADR-010` | `KB-015`, `KB-023`, `KB-024`, `KB-040` |
+| `RF-039` | `P0` | Fase 1, Fase 2 | `SPIKE-08`, `ADR-011` | `KB-042`, `KB-043`, `KB-044` |
+| `RF-040` | `P0` | Fase 3 | `SPIKE-08`, `ADR-011` | `KB-045` |
 
 ---
 
@@ -87,7 +97,7 @@ Este documento verifica la cobertura del **100%** de los identificadores definid
 
 ---
 
-## 4. Criterios de Aceptación v1.0 (`CA-001` a `CA-014`)
+## 4. Criterios de Aceptación v1.0 (`CA-001` a `CA-017`)
 
 | ID | Fase(s) de Construcción | Verificación Final | Tarjeta(s) Kanban | Evidencia Requerida |
 |---|---|---|---|---|
@@ -105,3 +115,6 @@ Este documento verifica la cobertura del **100%** de los identificadores definid
 | `CA-012` | Fase 1, Fase 3 | Fase 5 | `KB-014`, `KB-030` | Auditoría de seguridad y privacidad sin hallazgos críticos |
 | `CA-013` | Fase 1 | Fase 5 | `KB-011`, `KB-032` | Operación multi-proveedor + `/handoff` limpio |
 | `CA-014` | Fase 3 | Fase 5 | `KB-020..024`, `KB-032` | E2E A2A completo con `input_required` resuelto en Panel/Copiloto |
+| `CA-015` | Fase 2 | Fase 5 | `KB-039`, `KB-030`, `KB-032`, `KB-033` | Flujo HDD completo (bloqueo pre-`DEV`, Matriz, `spec_hash`, `BACKTRACK` y `/dispatch`) |
+| `CA-016` | Fase 3, Fase 4 | Fase 5 | `KB-023`, `KB-040`, `KB-041`, `KB-030`, `KB-032`, `KB-033` | Fábrica 5 etapas, *Pre-Flight* `auto-land`, Zonas Protegidas, *ratcheting* HITL y 2 pestañas `80x24+` |
+| `CA-017` | Fase 1, Fase 2, Fase 3 | Fase 5 | `KB-043`, `KB-044`, `KB-045`, `KB-030`, `KB-032`, `KB-033` | Motor TDD estricto anti-trampa (`V1`–`V7`), `#[cfg(test)]` inline, `O_NOFOLLOW`, Holdout y *Mutation-Lite* |

@@ -6,7 +6,7 @@ Este documento formaliza la visión de alto nivel definida en [PLAN.md](../PLAN.
 
 ---
 
-## 1. Requisitos Funcionales (`RF-001` a `RF-030`)
+## 1. Requisitos Funcionales (`RF-001` a `RF-040`)
 
 ### 1.1. Pilar 1 — Colaboración en Tiempo Real (Modo Copiloto)
 | ID | Prioridad | Descripción |
@@ -57,6 +57,24 @@ Este documento formaliza la visión de alto nivel definida en [PLAN.md](../PLAN.
 | `RF-028` | `P0` | Servidor A2A embebido/opcional para exponer instancias o especialistas de Brisa como agentes interoperables (local vía loopback/Unix socket o remoto autenticado). |
 | `RF-029` | `P0` | Integración nativa de estados A2A (`input_required`, `auth_required`, `failed`) con las alertas del Panel Autónomo y resolución directa en Modo Copiloto. |
 | `RF-030` | `P0` | Coordinación multi-agente sobre tareas compartidas vía A2A con control de conflictos de workspace y trazabilidad unificada de `contextId`/`taskId` y consumo. |
+
+### 1.6. Modo Copiloto HDD y Fábrica Autónoma Verification-First
+| ID | Prioridad | Descripción |
+|---|---|---|
+| `RF-031` | `P0` | Máquina de estados HDD de 10 estados (`DESCRIBE..DECIDED_NO_BUILD`) con 3 perfiles de riesgo (`Rápido`/`Estándar`/`Profundo`), bloqueo físico de escritura pre-`DEV`, sandbox exploratorio `scratch/`, `spec_hash` inmutable, `INCUBATE` durable, `BACKTRACK` limpio y `DECIDE`. |
+| `RF-032` | `P0` | Artefactos HDD estructurados fuera del repo (`DP-017`, esquema de 9 artefactos con cabecera reflexiva de 4 preguntas), Matriz de Decisión tabular anti-sesgo (`05-decision-matrix.json`), ocultamiento de preferencia y Crítico Adversarial en ventana limpia o *cross-model*. |
+| `RF-033` | `P0` | Ejecución asíncrona sin tiempos muertos: scouts *read-only* paralelos, pipelining cognitivo acotado (`<= 2` flujos), *Thread-per-Phase* y *Reasoning Sandwich*. |
+| `RF-034` | `P0` | Coordinador/Scheduler autónomo no codificador (`mise.json` → `orders-next.json` → validación determinística → `orders.json`), composición dinámica por campo `schedule:` declarativo en `SKILL.md`, adaptadores de *backlog* pluggables (`sync`/`add`/`done`/`edit`), modo adaptativo `Explain`/`Critique` del `explorer`, *router* de *playbooks*, descomposición `1 tarea/bug = 1 rama/PR`, admisión pre-escritura y *fallback* automático de modelo tras `2` fallos en `brisa-llm`. |
+| `RF-035` | `P0` | Tablero autónomo de 5 etapas (`Por Planificar` → `En Desarrollo` → `En Verificación` → `Esperando Decisión` → `Integrado`) con compuerta dura *"Sin Verificación, No Hay Merge"* y Tarjeta de Decisión basada en evidencia empírica. |
+| `RF-036` | `P0` | Habilidades de Verificación locales (`verify-*` en `SKILL.md` con *pinning* SHA-256) con mapa particionado `references/features/*.md`, comando previo `doctor`, *Proof Bar* (efectos secundarios reales sin `sleep` fijos), `/verify maintain` contra *drift* e invalidación de evidencia por cambio de `HEAD`, orquestando herramientas externas E2E y exploración basada en propiedades/invariantes sin inflar el binario. |
+| `RF-037` | `P0` | Escalamiento determinístico de reglas (*ratcheting*) en 3 niveles (purga de malos ejemplos → regla/lint/test determinístico → `SKILL.md` compacto), ciclo de memoria (`reflect`/`ruminate`/`meditate`) e higiene de comentarios hacia reglas estáticas, siempre con aprobación humana explícita (`RF-013`). |
+| `RF-038` | `P0` | Turno desatendido opt-in (`auto-land`) protegido por Compuerta *Pre-Flight* (verificación activa con *Proof Bar* + evidencia por `HEAD`, Zonas Protegidas bloqueadas a aprobación humana, protocolo `babysit` sin `rebase`/`force-push`, defensa anti-*prompt-injection* en comentarios de PR, aterrizaje *bottom-up* de stacks, topes de diff/flake/costo/cuotas y cortacircuitos) e interfaz dual de 2 pestañas con jerarquía invertida (`DP-021`). |
+
+### 1.7. Motor TDD Estricto Anti-Trampa (Copiloto y Fábrica Autónoma)
+| ID | Prioridad | Descripción |
+|---|---|---|
+| `RF-039` | `P0` | Motor TDD determinístico en `brisa-core::tdd` con máquina híbrida Typestate/persistible, lista fija de herramientas (`OPT-005`), bloqueo de doble granularidad (archivos/configs/fixtures + spans inline `#[cfg(test)]`), manifest SHA-256 con spill CAS y auto-curación atómica anti-symlink (`O_NOFOLLOW`), runner estructurado `run_tests` con `RedStub` y monotonicidad, gate *parse-only* anti-tautología (`RNF-009`), escape hatch `/tdd amend` y trampolín safe Landlock opcional en Linux (`ADR-011`). |
+| `RF-040` | `P0` | TDD Asimétrico *Two-Room* (`test-author` + tests Holdout privados en `<brisa_data_dir>` ejecutados por `verifier`) y compuerta *Mutation-Lite* acotada al diff de `GREEN` en la Fábrica Autónoma (`ADR-010`, `ADR-011`). |
 
 ---
 
@@ -115,7 +133,7 @@ Este documento formaliza la visión de alto nivel definida en [PLAN.md](../PLAN.
 
 ---
 
-## 4. Criterios de Aceptación v1.0 (`CA-001` a `CA-014`)
+## 4. Criterios de Aceptación v1.0 (`CA-001` a `CA-017`)
 
 | ID | Criterio Verificable |
 |---|---|
@@ -133,3 +151,6 @@ Este documento formaliza la visión de alto nivel definida en [PLAN.md](../PLAN.
 | `CA-012` | Auditoría de seguridad y privacidad sin hallazgos críticos (credenciales aisladas, aprobaciones, chequeos *parse-only*, cero fuga local). |
 | `CA-013` | Operación multi-proveedor verificada (mínimo 2 proveedores distintos + endpoint OpenAI-compatible) con `/handoff` limpio entre proveedores. |
 | `CA-014` | Flujo multi-agente end-to-end vía protocolo A2A (descubrimiento por Agent Card, delegación streaming SSE, escalamiento `input_required` resuelto en Panel/Copiloto y entrega de artefacto final). |
+| `CA-015` | Flujo HDD completo en Modo Copiloto: bloqueo físico pre-`DEV`, Matriz de Decisión validada + Crítico Adversarial, `spec_hash` vinculante, `BACKTRACK` limpio y `/dispatch` al Modo Autónomo. |
+| `CA-016` | Fábrica autónoma de 5 etapas end-to-end: Coordinador sin escritura, bloqueo de merge sin evidencia verificada, desvío obligatorio de Zonas Protegidas, *Pre-Flight* `auto-land`, *ratcheting* con HITL y conmutación 2 pestañas con jerarquía invertida en `80x24+`. |
+| `CA-017` | Motor TDD estricto validado con suite adversarial cubriendo `V1`–`V7`: bloqueo de edición directa/shell/symlink/config/inline `#[cfg(test)]`, rechazo de `CompileError`+`assert!(true)` y `0 tests`, auto-curación atómica + Circuit Breaker, preservación de prompt caching (`OPT-005`), escape hatch `/tdd amend`, Holdout invisible y *Mutation-Lite* en Fábrica Autónoma. |

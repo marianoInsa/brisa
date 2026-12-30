@@ -27,7 +27,7 @@ flowchart LR
     F3["Fase 3: Panel Autónomo TUI\ny Protocolo A2A"]
     F4["Fase 4: Motor de Aprendizaje\nProactivo y Habilidades"]
     F5["Fase 5: Hardening, Benchmarks\ny Validación Uso Real"]
-    G2{"Gate Release v1.0:\nCA-001..014 + Presupuestos CI"}
+    G2{"Gate Release v1.0:\nCA-001..017 + Presupuestos CI"}
     F6["Fase 6: Evolución\ne Interoperabilidad (P1/P2)"]
 
     F0 --> G1 --> F1 --> F2 --> F3 --> F4 --> F5 --> G2 --> F6
@@ -41,10 +41,10 @@ flowchart LR
 | Documento | Propósito |
 |---|---|
 | [kanban-operativo.md](kanban-operativo.md) | Columnas, límites WIP para 1 dev + agentes, clases de servicio, DoR/DoD y Gates |
-| [tablero-kanban.md](tablero-kanban.md) | Tablero vivo con todas las tarjetas (`KB-001` a `KB-038`) |
-| [decisiones-pendientes.md](decisiones-pendientes.md) | Registro y cierre de `DP-001` a `DP-016` |
-| [trazabilidad-requisitos.md](trazabilidad-requisitos.md) | Cobertura 100% de `RF-001..030`, `RNF-001..015`, `OPT-001..017` y `CA-001..014` |
-| [adrs/README.md](adrs/README.md) | Índice de *Architecture Decision Records* (`ADR-001` a `ADR-008`) |
+| [tablero-kanban.md](tablero-kanban.md) | Tablero vivo con todas las tarjetas (`KB-001` a `KB-045`) |
+| [decisiones-pendientes.md](decisiones-pendientes.md) | Registro y cierre de `DP-001` a `DP-024` |
+| [trazabilidad-requisitos.md](trazabilidad-requisitos.md) | Cobertura 100% de `RF-001..040`, `RNF-001..015`, `OPT-001..017` y `CA-001..017` |
+| [adrs/README.md](adrs/README.md) | Índice de *Architecture Decision Records* (`ADR-001` a `ADR-011`) |
 
 ### Spikes de Investigación (`Fase 0`)
 | Documento | Pregunta central | ADRs |
@@ -57,6 +57,7 @@ flowchart LR
 | [SPIKE-05](spikes/SPIKE-05-motor-aprendizaje-proactivo-y-habilidades.md) | Detección confusión→corrección, anti-sobreaprendizaje y formato de habilidades | `ADR-005` |
 | [SPIKE-06](spikes/SPIKE-06-protocolo-a2a-coordinacion-multiagente-y-seguridad.md) | Protocolo A2A v1.0+, coordinación multi-agente y seguridad integral | `ADR-006`, `ADR-007` |
 | [SPIKE-07](spikes/SPIKE-07-prototipo-ux-terminal-y-cierre-dp.md) | Prototipo UX terminal y cierre de `DP-001..016` | `ADR-008` + `DP-*` |
+| [SPIKE-08](spikes/SPIKE-08-motor-tdd-estricto-anti-trampa.md) | Motor TDD estricto anti-trampa (Post-Gate) | `ADR-011` + `DP-022..024` |
 
 ### Fases de Ejecución
 | Fase | Documento | Foco principal |
@@ -66,7 +67,7 @@ flowchart LR
 | **Fase 2** | [fase-02-copiloto-en-vivo-y-optimizacion-tokens.md](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) | Modo Copiloto TUI, redirección/pausa, optimización de contexto, feedback y `/undo` |
 | **Fase 3** | [fase-03-panel-autonomo-y-protocolo-a2a.md](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) | Protocolo A2A (Cliente/Servidor), coordinación concurrente, Panel TUI y drill-down |
 | **Fase 4** | [fase-04-motor-aprendizaje-proactivo-y-habilidades.md](fases/fase-04-motor-aprendizaje-proactivo-y-habilidades.md) | Análisis retrospectivo/vivo, borradores, aprobación explícita, gestor y métricas |
-| **Fase 5** | [fase-05-hardening-benchmarks-y-validacion-uso-real.md](fases/fase-05-hardening-benchmarks-y-validacion-uso-real.md) | Auditoría seguridad/A2A, benchmarks pareados, E2E y validación `CA-001..014` |
+| **Fase 5** | [fase-05-hardening-benchmarks-y-validacion-uso-real.md](fases/fase-05-hardening-benchmarks-y-validacion-uso-real.md) | Auditoría seguridad/A2A, benchmarks pareados, E2E y validación `CA-001..017` |
 | **Fase 6** | [fase-06-evolucion-e-interoperabilidad-p1-p2.md](fases/fase-06-evolucion-e-interoperabilidad-p1-p2.md) | A2A federado, MCP, sidecar opcional, SSH remoto y plugins de habilidades |
 
 ### Plantillas

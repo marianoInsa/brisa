@@ -1,4 +1,4 @@
-# Registro de Decisiones Pendientes (`DP-001` a `DP-016`)
+# Registro de Decisiones Pendientes (`DP-001` a `DP-024`)
 
 Seguimiento operativo de las definiciones abiertas de diseño y producto. Las decisiones marcadas como **Pre-Gate Arquitectónico** deben cerrarse en `Fase 0` (`SPIKE-01..07`) antes de iniciar código de producción en `Fase 1`.
 
@@ -20,6 +20,14 @@ Seguimiento operativo de las definiciones abiertas de diseño y producto. Las de
 | **DP-014** | ¿Qué formato declarativo tendrán las habilidades aprobadas? | Estándar abierto `SKILL.md` (frontmatter YAML-subset + `metadata.brisa`) con carga progresiva; métricas mutables en `skills-metrics.json` fuera del repo. | `SPIKE-05`, `Fase 4` (`KB-027`, `KB-028`) | Pre-Gate Arquitectónico | `Cerrada (v1.0)` |
 | **DP-015** | ¿Qué proveedores LLM tendrán adaptador nativo en v1.0? | 4 adaptadores nativos (`hyper`+`rustls`, sin SDKs externos): Anthropic, OpenAI (Responses+Chat), Gemini y OpenAI-compatible; extraen headers de cuota y `/handoff`. | `SPIKE-02`, `Fase 1` (`KB-011`) | Pre-Gate Arquitectónico | `Cerrada (v1.0)` |
 | **DP-016** | ¿Qué alcance de A2A v1.0+ entrará en v1.0 vs Fase 6? | v1.0: Agent Card, JSON-RPC (`message/send`, `message/stream`, `tasks/get|cancel|resubscribe`), UDS/Named Pipes + HTTPS auth, anti-SSRF/ciclos; push/federación en Fase 6. | `SPIKE-06`, `Fase 3` (`KB-020`, `KB-021`), `Fase 6` (`KB-034`) | Pre-Gate Arquitectónico | `Cerrada (v1.0)` |
+| **DP-017** | ¿Dónde se almacenan por defecto los artefactos HDD y el sandbox `scratch/`? | Fuera del repo en `<brisa_data_dir>/projects/<repo-hash>/design/<id>/` y `scratch/<id>/` (cero `.brisa/`/`.hammock/` en repos), con `/design export` opcional a `docs/design/`. | `ADR-009`, `Fase 2` (`KB-039`) | Post-Gate Dual-Mode | `Cerrada (v1.0)` |
+| **DP-018** | ¿Qué perfil de riesgo HDD usa el Modo Copiloto al iniciar por defecto? | Inicia en perfil `Rápido` (colaboración libre en vivo); `Estándar`/`Profundo` activables en 1 tecla (`Alt+H` o `/hdd [std|deep]`) con sugerencia automática en cambios multi-archivo o zonas protegidas. | `ADR-009`, `Fase 2` (`KB-016`, `KB-039`) | Post-Gate Dual-Mode | `Cerrada (v1.0)` |
+| **DP-019** | ¿Qué alcance tiene el turno desatendido (`auto-land`) en v1.0 vs Fase 6? | Fábrica local completa en v1.0 (`supervised` default, `auto-land` opt-in en rama local o PR vía CLI `git`/`gh` local tras Compuerta *Pre-Flight*); APIs/webhooks remotos en Fase 6. | `ADR-010`, `Fase 3` (`KB-040`), `Fase 6` (`KB-034`) | Post-Gate Dual-Mode | `Cerrada (v1.0)` |
+| **DP-020** | ¿En qué orden se integra la arquitectura Dual-Mode en el proyecto? | Ejecutar primero Etapa A (ADRs `009..010`, adendas, requisitos, `DP-017..021` y roadmap Kanban) antes de implementar código Rust desde `KB-011`. | `ADR-009`, `ADR-010`, `Fase 1` | Post-Gate Dual-Mode | `Cerrada (v1.0)` |
+| **DP-021** | ¿Cómo se organizan las pestañas y jerarquía visual entre Copiloto y Autónomo? | 2 pestañas de modo (`[1:COPILOTO]` y `[2:AUTÓNOMO]`) con jerarquía invertida; Skills (`Ctrl+K`) y detalle de Cuotas (`q`) como modales/overlays bajo demanda. | `ADR-003`, `ADR-008`, `Fase 2` (`KB-015`), `Fase 3` (`KB-023`) | Post-Gate Dual-Mode | `Cerrada (v1.0)` |
+| **DP-022** | ¿Cómo se activa por defecto el Motor TDD Estricto? | Opt-in en Copiloto `Rápido` (`/tdd on`/`--tdd`); activo por defecto en HDD `Estándar`/`Profundo` y playbooks `feature`/`bug-fix` de Fábrica (con `/tdd off` para tareas no testeables). | `SPIKE-08`, `ADR-011`, `Fase 2` (`KB-044`), `Fase 3` (`KB-045`) | Post-Gate TDD (`KB-042`) | `Cerrada (v1.0)` |
+| **DP-023** | ¿La transición `RED → GREEN` exige aprobación humana en Copiloto? | Automática tras `TestsFailed` + Gate Anti-Tautología; flag `--tdd-review-red` / `/tdd strict` opcional para exigir revisión HITL del diff RED antes de sellar. | `SPIKE-08`, `ADR-011`, `Fase 2` (`KB-044`) | Post-Gate TDD (`KB-042`) | `Cerrada (v1.0)` |
+| **DP-024** | ¿Qué crate de hashing y alcance de `Mutation-Lite` entran en v1.0? | `sha2` (0 bytes extra vs `+85.5 KiB` de `blake3`, `3.13 ms` en 500 archivos); Two-Room Holdout + Diff-Scoped Mutation-Lite incluidos en v1.0 (`KB-045`, Fase 3). | `SPIKE-08`, `ADR-011`, `Fase 1` (`KB-043`), `Fase 3` (`KB-045`) | Post-Gate TDD (`KB-042`) | `Cerrada (v1.0)` |
 
 ---
 
@@ -43,6 +51,28 @@ Aprobación HITL registrada para `DP-001` a `DP-016` priorizando velocidad y lig
 - **DP-014 (Formato de habilidades)**: Estándar abierto Agent Skills (`SKILL.md`) en Markdown + frontmatter YAML-subset versionado (`name`, `description` estándar + `metadata.brisa`: `schema`, `triggers`, `priority`, `evidence`, `approved_at`) con carga progresiva (solo se inyecta `## Regla` relevante en orden estable por `id`). Contadores mutables viven en `<brisa_data_dir>/projects/<repo-hash>/skills-metrics.json` para no ensuciar `git diff`; Brisa respeta skills ajenas en `.agents/skills/` y nunca las borra/edita sin confirmación.
 - **DP-015 (Proveedores LLM v1.0)**: 4 adaptadores nativos de primera clase sobre un `trait LlmProvider` canónico y pool HTTP/TLS único (`hyper` + `rustls`, cero SDKs de terceros): Anthropic (Messages API + `cache_control` + thinking), OpenAI (Responses API + Chat Completions + reasoning), Google Gemini (GenerateContent + context caching + thinking) y OpenAI-Compatible genérico con perfiles declarativos (Ollama, vLLM, llama.cpp, LM Studio, DeepSeek, OpenRouter, Groq). Cada adaptador extrae headers HTTP de rate-limit/cuota sin requests extra (`DP-012`) y soporta `/handoff` canónico.
 - **DP-016 (Alcance A2A v1.0 vs Fase 6)**: Núcleo A2A v1.0+ interoperable completo en v1.0 sobre la misma pila `hyper`/`rustls`: Agent Card (`/.well-known/agent-card.json` + registro local), JSON-RPC 2.0 `message/send`, `message/stream` (SSE), `tasks/get`, `tasks/cancel`, `tasks/resubscribe`, ciclo completo `Task` + `artifacts` compactos integrados al Panel/Copiloto, transporte dual (UDS `0600` en Linux / Named Pipes con DACL en Windows + HTTPS autenticado remoto) y seguridad `RNF-015` (anti-SSRF, validación estricta, `max_depth` y detección de ciclos). Push webhooks/federación en Fase 6 (`KB-034`).
+
+---
+
+## Registro de Decisiones Cerradas (2026-12-30)
+
+Aprobación HITL registrada para `DP-017` a `DP-021` (evolución Dual-Mode: Copiloto HDD + Fábrica Autónoma *Verification-First*):
+
+- **DP-017 (Ubicación de artefactos HDD)**: Almacenamiento por defecto fuera del repositorio en `<brisa_data_dir>/projects/<repo-hash>/design/<id>/` y `<brisa_data_dir>/projects/<repo-hash>/scratch/<id>/` (manteniendo cero `.brisa/` o `.hammock/` en repositorios, alineado a `DP-006`), con comando `/design export` para copiar diseños aprobados a `docs/design/` cuando se desee versionarlos en Git.
+- **DP-018 (Perfil por defecto en Copiloto)**: Al abrir Modo Copiloto inicia en perfil `Rápido` (colaboración libre en vivo); los perfiles `Estándar` y `Profundo` se activan en una pulsación (`Alt+H` o `/hdd [std|deep]`) con sugerencia automática no intrusiva ante tareas multi-archivo o zonas protegidas.
+- **DP-019 (Alcance `auto-land` en v1.0 vs Fase 6)**: v1.0 incluye toda la fábrica autónoma local (`Scheduler → Worktrees → Implement → Verify → Adversarial Review → Merge Gate`) con `supervised` por defecto y `auto-land` *opt-in* aterrizando en rama local o creando/mergeando PR vía CLI local `git`/`gh` del usuario (siempre detrás de la Compuerta *Pre-Flight*); integraciones API/webhooks remotas quedan en Fase 6 (`KB-034`).
+- **DP-020 (Orden de ejecución)**: Completar primero la Etapa A de gobernanza (`ADR-009`, `ADR-010`, adendas en `ADR-003`/`005`/`006`/`008`, `REQUISITOS_Y_PRESUPUESTOS.md`, `DP-017..021` y roadmap Kanban) antes de iniciar la implementación Rust desde `KB-011`.
+- **DP-021 (Interfaz de 2 pestañas y jerarquía invertida)**: Barra superior estrictamente de 2 pestañas de modo (`[1:COPILOTO]` y `[2:AUTÓNOMO]`, con `Ctrl+P`/`Alt+1`/`Alt+2`). En Copiloto la colaboración con agentes es protagonista (~75–80%) y tokens/cuotas aparecen como bloque secundario siempre visible (~20–25%); en Autónomo la jerarquía se invierte: el dashboard de 5 etapas + bloque de tokens/cuotas son protagonistas (~65–70%) y un feed en vivo de comandos y archivos de agentes aparece como sección secundaria siempre visible (~30–35%, filtrable con `f`). Skills (`Ctrl+K`, con aviso discreto de propuestas) y detalle de Cuotas (`q`) operan como modales/overlays bajo demanda.
+
+---
+
+## Registro de Decisiones Cerradas (2026-12-30 — Motor TDD Anti-Trampa)
+
+Aprobación HITL registrada para `DP-022` a `DP-024` (`SPIKE-08` / `ADR-011`):
+
+- **DP-022 (Activación por defecto del Motor TDD)**: Opt-in en Modo Copiloto perfil `Rápido` (`/tdd on` o `--tdd`) para mantener baja fricción (`RNF-001`); activo por defecto en HDD `Estándar`/`Profundo` (`ADR-009`) y playbooks `feature`/`bug-fix` de la Fábrica Autónoma (`ADR-010`), con `/tdd off` explícito para tareas no testeables.
+- **DP-023 (Transición `RED → GREEN` en Copiloto)**: Automática tras superar `TestsFailed` (`>= 1` test ejecutado) + Gate Anti-Tautología; `/tdd strict` / `--tdd-review-red` habilita aprobación humana del diff RED antes de sellar el manifest.
+- **DP-024 (Hashing y alcance de `Mutation-Lite`)**: Usar `sha2` (ya incluido en `brisa-core`, `0 bytes` extra al binario y `3.13 ms` en 500 archivos según `SPIKE-08`) y glob matcher propio (ahorro de `~800 KiB` frente a `ignore`/`globset`); incluir **Two-Room Holdout** y **Diff-Scoped Mutation-Lite** en v1.0 (`KB-045`, Fase 3).
 
 ---
 
