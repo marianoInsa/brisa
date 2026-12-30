@@ -33,6 +33,8 @@ pub fn render_ui(frame: &mut Frame, state: &AppState) {
         ActiveModal::None => {}
         ActiveModal::Skills => render_skills_modal(frame, area, state),
         ActiveModal::Quotas => render_quotas_modal(frame, area, state),
+        ActiveModal::Hdd => render_hdd_modal(frame, area, state),
+        ActiveModal::DecisionMatrix => render_decision_matrix_modal(frame, area, state),
     }
 }
 
@@ -68,10 +70,16 @@ fn render_top_bar(frame: &mut Frame, area: Rect, state: &AppState) {
         Span::styled(" [q: Cuotas]", Style::default().fg(Color::DarkGray)),
     ];
     if let Some(ref badge) = state.copilot.tdd_badge {
+        let color = match badge.as_str() {
+            "RED" | "CIRCUIT" => Color::Red,
+            "STUB" | "AMEND" => Color::Yellow,
+            "REFACTOR" => Color::Cyan,
+            _ => Color::Green,
+        };
         spans.push(Span::raw(" "));
         spans.push(Span::styled(
             format!("[TDD: {badge}]"),
-            Style::default().fg(Color::Green),
+            Style::default().fg(color).add_modifier(Modifier::BOLD),
         ));
     }
 
@@ -123,6 +131,12 @@ fn render_copilot_view(frame: &mut Frame, area: Rect, state: &AppState) {
             Style::default().fg(Color::Yellow),
         )));
     }
+    if let Some(ref hint) = state.copilot.hdd.escalation_hint {
+        lines.push(Line::from(Span::styled(
+            format!("[HDD] {hint}"),
+            Style::default().fg(Color::Yellow),
+        )));
+    }
     if lines.is_empty() {
         lines.push(Line::from(
             "Brisa lista. Escribe una instruccion y presiona Enter.",
@@ -134,9 +148,21 @@ fn render_copilot_view(frame: &mut Frame, area: Rect, state: &AppState) {
     } else {
         ""
     };
+    let busy_tag = if state.copilot.agent_busy {
+        " [TRABAJANDO]"
+    } else {
+        ""
+    };
+    let spec_tag = state
+        .copilot
+        .hdd
+        .spec_hash_short
+        .as_deref()
+        .map(|h| format!(" spec:{h}"))
+        .unwrap_or_default();
     let title = format!(
-        " Colaboracion en Vivo (HDD: {}){} ",
-        state.copilot.hdd_profile, pause_tag
+        " Colaboracion en Vivo (HDD: {}/{}{spec_tag}){pause_tag}{busy_tag} ",
+        state.copilot.hdd.profile, state.copilot.hdd.phase
     );
     let stream_widget = Paragraph::new(lines)
         .block(Block::default().borders(Borders::ALL).title(title))
@@ -148,7 +174,8 @@ fn render_copilot_view(frame: &mut Frame, area: Rect, state: &AppState) {
     } else {
         format!(" [Cola: {}]", state.copilot.queued_messages.len())
     };
-    let composer_title = format!(" Composer{queue_tag} (Enter=cola, Ctrl+G=steer) ");
+    let composer_title =
+        format!(" Composer{queue_tag} (Enter=cola, Up=recuperar, Ctrl+G=steer, Alt+H=HDD) ");
     let composer = Paragraph::new(format!("> {}", state.copilot.composer_draft))
         .block(Block::default().borders(Borders::ALL).title(composer_title));
     frame.render_widget(composer, cop_chunks[1]);
@@ -349,6 +376,70 @@ fn render_quotas_modal(frame: &mut Frame, area: Rect, state: &AppState) {
             Block::default()
                 .borders(Borders::ALL)
                 .title(" Detalle de Cuotas y Metricas (q) "),
+        )
+        .wrap(Wrap { trim: true });
+    frame.render_widget(block, popup);
+}
+
+fn render_hdd_modal(frame: &mut Frame, area: Rect, state: &AppState) {
+    let popup = centered_rect(76, 65, area);
+    frame.render_widget(Clear, popup);
+    let h = &state.copilot.hdd;
+    let mut lines = vec![
+        Line::from(format!("Perfil: {} | Fase: {}", h.profile, h.phase)),
+        Line::from(format!(
+            "spec_hash: {} | Backtracks: {}",
+            h.spec_hash_short.as_deref().unwrap_or("(sin sellar)"),
+            h.backtrack_count
+        )),
+        Line::from(""),
+        Line::from("Buzon hammock-inbox:"),
+    ];
+    if h.inbox_items.is_empty() {
+        lines.push(Line::from("  (vacio; usa /inbox <idea> para capturar)"));
+    } else {
+        for item in h.inbox_items.iter().rev().take(6) {
+            lines.push(Line::from(format!("  {item}")));
+        }
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from("[Tab] Cambiar perfil | [Esc] Cerrar"));
+    let block = Paragraph::new(lines)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Motor HDD y Buzon (Alt+H) "),
+        )
+        .wrap(Wrap { trim: true });
+    frame.render_widget(block, popup);
+}
+
+fn render_decision_matrix_modal(frame: &mut Frame, area: Rect, state: &AppState) {
+    let popup = centered_rect(82, 70, area);
+    frame.render_widget(Clear, popup);
+    let mut lines = Vec::new();
+    if let Some(ref m) = state.copilot.decision_matrix {
+        lines.push(Line::from(format!("Pregunta: {}", m.question)));
+        lines.push(Line::from(format!(
+            "Criterio | {}",
+            m.approaches.join(" | ")
+        )));
+        for (idx, crit) in m.criteria.iter().enumerate() {
+            let row_vals = m.rows.get(idx).map(|r| r.join(" | ")).unwrap_or_default();
+            lines.push(Line::from(format!("{crit} | {row_vals}")));
+        }
+    } else {
+        lines.push(Line::from(
+            "Aun no hay Matriz de Decision (05-decision-matrix.json) en esta sesion.",
+        ));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from("[Esc] Cerrar"));
+    let block = Paragraph::new(lines)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Matriz de Decision HDD (Alt+M) "),
         )
         .wrap(Wrap { trim: true });
     frame.render_widget(block, popup);

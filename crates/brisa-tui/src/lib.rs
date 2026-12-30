@@ -8,7 +8,7 @@ pub mod terminal;
 
 pub use app::{
     ActiveModal, ActiveTab, ActivityItem, AppState, AutonomousState, CopilotState, CoreEvent,
-    FlowRow, ProviderQuotaView, TurnMetrics, UiAction,
+    DecisionMatrixView, FlowRow, HddViewState, ProviderQuotaView, TurnMetrics, UiAction,
 };
 pub use event_loop::{handle_key_event, run_reactive_loop};
 pub use layout::render_ui;

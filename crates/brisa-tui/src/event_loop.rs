@@ -85,6 +85,10 @@ pub fn handle_key_event(state: &mut AppState, key: KeyEvent) -> Option<UiAction>
             state.dirty = true;
             return Some(UiAction::CloseModal);
         }
+        if state.modal == ActiveModal::Hdd && key.code == KeyCode::Tab {
+            state.dirty = true;
+            return Some(UiAction::CycleHddProfile);
+        }
         return None;
     }
 
@@ -101,8 +105,18 @@ pub fn handle_key_event(state: &mut AppState, key: KeyEvent) -> Option<UiAction>
             }
             KeyCode::Char('g') => {
                 let text = std::mem::take(&mut state.copilot.composer_draft);
+                state.copilot.composer_cursor = 0;
                 state.dirty = true;
-                return Some(UiAction::SteerImmediate(text));
+                if !text.trim().is_empty() {
+                    return Some(UiAction::SteerImmediate(text));
+                }
+                return None;
+            }
+            KeyCode::Char('u') if state.tab == ActiveTab::Copilot => {
+                state.copilot.composer_draft.clear();
+                state.copilot.composer_cursor = 0;
+                state.dirty = true;
+                return None;
             }
             KeyCode::Char(' ') => {
                 state.copilot.paused = !state.copilot.paused;
@@ -123,10 +137,24 @@ pub fn handle_key_event(state: &mut AppState, key: KeyEvent) -> Option<UiAction>
                 state.switch_tab(ActiveTab::Autonomous);
                 return Some(UiAction::SwitchTab(ActiveTab::Autonomous));
             }
+            KeyCode::Char('h') if state.tab == ActiveTab::Copilot => {
+                state.modal = ActiveModal::Hdd;
+                state.dirty = true;
+                return Some(UiAction::OpenModal(ActiveModal::Hdd));
+            }
+            KeyCode::Char('m') if state.tab == ActiveTab::Copilot => {
+                state.modal = ActiveModal::DecisionMatrix;
+                state.dirty = true;
+                return Some(UiAction::OpenModal(ActiveModal::DecisionMatrix));
+            }
             KeyCode::Enter => {
                 let text = std::mem::take(&mut state.copilot.composer_draft);
+                state.copilot.composer_cursor = 0;
                 state.dirty = true;
-                return Some(UiAction::SteerImmediate(text));
+                if !text.trim().is_empty() {
+                    return Some(UiAction::SteerImmediate(text));
+                }
+                return None;
             }
             _ => {}
         }
@@ -141,6 +169,7 @@ pub fn handle_key_event(state: &mut AppState, key: KeyEvent) -> Option<UiAction>
             }
             KeyCode::Enter => {
                 let msg = std::mem::take(&mut state.copilot.composer_draft);
+                state.copilot.composer_cursor = 0;
                 if !msg.trim().is_empty() {
                     state.copilot.queued_messages.push(msg.clone());
                     state.dirty = true;
@@ -151,18 +180,83 @@ pub fn handle_key_event(state: &mut AppState, key: KeyEvent) -> Option<UiAction>
             }
             KeyCode::Up if state.copilot.composer_draft.is_empty() => {
                 if let Some(last) = state.copilot.queued_messages.pop() {
-                    state.copilot.composer_draft = last;
+                    state.copilot.composer_cursor = last.chars().count();
+                    state.copilot.composer_draft = last.clone();
                     state.dirty = true;
+                    return Some(UiAction::QueueRecovered(last));
                 }
                 None
             }
+            KeyCode::Esc => {
+                if !state.copilot.composer_draft.is_empty() {
+                    state.copilot.composer_draft.clear();
+                    state.copilot.composer_cursor = 0;
+                    state.dirty = true;
+                    None
+                } else if let Some(last) = state.copilot.queued_messages.pop() {
+                    state.copilot.composer_cursor = last.chars().count();
+                    state.copilot.composer_draft = last.clone();
+                    state.dirty = true;
+                    Some(UiAction::QueueRecovered(last))
+                } else {
+                    None
+                }
+            }
+            KeyCode::Left => {
+                state.copilot.composer_cursor = state.copilot.composer_cursor.saturating_sub(1);
+                state.dirty = true;
+                None
+            }
+            KeyCode::Right => {
+                let max = state.copilot.composer_draft.chars().count();
+                if state.copilot.composer_cursor < max {
+                    state.copilot.composer_cursor += 1;
+                }
+                state.dirty = true;
+                None
+            }
+            KeyCode::Home => {
+                state.copilot.composer_cursor = 0;
+                state.dirty = true;
+                None
+            }
+            KeyCode::End => {
+                state.copilot.composer_cursor = state.copilot.composer_draft.chars().count();
+                state.dirty = true;
+                None
+            }
             KeyCode::Backspace => {
-                state.copilot.composer_draft.pop();
+                if state.copilot.composer_cursor > 0 {
+                    let target = state.copilot.composer_cursor - 1;
+                    if let Some((byte_idx, _)) =
+                        state.copilot.composer_draft.char_indices().nth(target)
+                    {
+                        state.copilot.composer_draft.remove(byte_idx);
+                        state.copilot.composer_cursor = target;
+                    }
+                }
+                state.dirty = true;
+                None
+            }
+            KeyCode::Delete => {
+                let target = state.copilot.composer_cursor;
+                if let Some((byte_idx, _)) = state.copilot.composer_draft.char_indices().nth(target)
+                {
+                    state.copilot.composer_draft.remove(byte_idx);
+                }
                 state.dirty = true;
                 None
             }
             KeyCode::Char(c) => {
-                state.copilot.composer_draft.push(c);
+                let byte_idx = state
+                    .copilot
+                    .composer_draft
+                    .char_indices()
+                    .nth(state.copilot.composer_cursor)
+                    .map(|(i, _)| i)
+                    .unwrap_or(state.copilot.composer_draft.len());
+                state.copilot.composer_draft.insert(byte_idx, c);
+                state.copilot.composer_cursor += 1;
                 state.dirty = true;
                 None
             }

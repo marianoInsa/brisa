@@ -19,13 +19,46 @@ impl ActiveTab {
     }
 }
 
-/// Modales bajo demanda (`DP-021`: Skills `Ctrl+K`, Cuotas `q`).
+/// Modales bajo demanda (`DP-021`: Skills `Ctrl+K`, Cuotas `q`, HDD `Alt+H`, Matriz `Alt+M`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ActiveModal {
     #[default]
     None,
     Skills,
     Quotas,
+    Hdd,
+    DecisionMatrix,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HddViewState {
+    pub profile: String,
+    pub phase: String,
+    pub spec_hash_short: Option<String>,
+    pub inbox_items: Vec<String>,
+    pub escalation_hint: Option<String>,
+    pub backtrack_count: u32,
+}
+
+impl Default for HddViewState {
+    fn default() -> Self {
+        Self {
+            profile: "Rapido".into(),
+            phase: "DESCRIBE".into(),
+            spec_hash_short: None,
+            inbox_items: Vec::new(),
+            escalation_hint: None,
+            backtrack_count: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DecisionMatrixView {
+    pub question: String,
+    pub approaches: Vec<String>,
+    pub criteria: Vec<String>,
+    pub rows: Vec<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,15 +118,46 @@ impl Default for TurnMetrics {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CoreEvent {
-    TextDelta { delta: String },
-    ReasoningDelta { delta: String },
-    ToolStatus { name: String, state: String },
+    TextDelta {
+        delta: String,
+    },
+    ReasoningDelta {
+        delta: String,
+    },
+    ToolStatus {
+        name: String,
+        state: String,
+    },
     TurnSummary(TurnMetrics),
     QuotaUpdate(ProviderQuotaView),
     FlowUpdate(FlowRow),
     AgentActivity(ActivityItem),
-    SkillProposalPending { count: usize },
-    StatusNotice { message: String },
+    SkillProposalPending {
+        count: usize,
+    },
+    StatusNotice {
+        message: String,
+    },
+    QueueUpdated {
+        queued: Vec<String>,
+    },
+    SteerApplied {
+        skipped_tools: usize,
+        moved_to_bg: Vec<String>,
+    },
+    PauseChanged {
+        paused: bool,
+    },
+    BusyChanged {
+        busy: bool,
+    },
+    HddUpdated(HddViewState),
+    DecisionMatrixUpdated(DecisionMatrixView),
+    TddUpdated {
+        badge: Option<String>,
+        strict: bool,
+        pending_amend: Option<String>,
+    },
 }
 
 /// Acciones emitidas por la TUI hacia el controlador del núcleo.
@@ -102,12 +166,16 @@ pub enum UiAction {
     Quit,
     SubmitOrQueue(String),
     SteerImmediate(String),
+    QueueRecovered(String),
     TogglePause,
     ToggleAutoLand,
     SwitchTab(ActiveTab),
     OpenModal(ActiveModal),
     CloseModal,
     ToggleActivityFilter,
+    CycleHddProfile,
+    DispatchPlan,
+    ApproveTddPrompt(bool),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -117,11 +185,16 @@ pub struct CopilotState {
     pub reasoning_line: String,
     pub active_tool: Option<String>,
     pub composer_draft: String,
+    pub composer_cursor: usize,
     pub queued_messages: Vec<String>,
     pub paused: bool,
+    pub agent_busy: bool,
     pub active_skills: Vec<String>,
-    pub hdd_profile: String,
+    pub hdd: HddViewState,
+    pub decision_matrix: Option<DecisionMatrixView>,
     pub tdd_badge: Option<String>,
+    pub tdd_strict: bool,
+    pub tdd_pending_amend: Option<String>,
     pub scroll_offset: u16,
 }
 
@@ -154,10 +227,7 @@ impl Default for AppState {
         Self {
             tab: ActiveTab::Copilot,
             modal: ActiveModal::None,
-            copilot: CopilotState {
-                hdd_profile: "Rapido".into(),
-                ..Default::default()
-            },
+            copilot: CopilotState::default(),
             autonomous: AutonomousState::default(),
             metrics: TurnMetrics::default(),
             quotas: Vec::new(),
@@ -222,6 +292,43 @@ impl AppState {
             }
             CoreEvent::StatusNotice { message } => {
                 self.status_banner = Some(message);
+            }
+            CoreEvent::QueueUpdated { queued } => {
+                self.copilot.queued_messages = queued;
+            }
+            CoreEvent::SteerApplied {
+                skipped_tools,
+                moved_to_bg,
+            } => {
+                let bg = if moved_to_bg.is_empty() {
+                    String::new()
+                } else {
+                    format!(" | bg: {}", moved_to_bg.join(", "))
+                };
+                self.status_banner = Some(format!(
+                    "Steer aplicado (omitidas {skipped_tools} tools{bg})"
+                ));
+            }
+            CoreEvent::PauseChanged { paused } => {
+                self.copilot.paused = paused;
+            }
+            CoreEvent::BusyChanged { busy } => {
+                self.copilot.agent_busy = busy;
+            }
+            CoreEvent::HddUpdated(hdd) => {
+                self.copilot.hdd = hdd;
+            }
+            CoreEvent::DecisionMatrixUpdated(matrix) => {
+                self.copilot.decision_matrix = Some(matrix);
+            }
+            CoreEvent::TddUpdated {
+                badge,
+                strict,
+                pending_amend,
+            } => {
+                self.copilot.tdd_badge = badge;
+                self.copilot.tdd_strict = strict;
+                self.copilot.tdd_pending_amend = pending_amend;
             }
         }
         self.dirty = true;
