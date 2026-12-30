@@ -5,6 +5,9 @@ use brisa_core::design::{
     SharedHddWriteGate, UseCasesArtifact,
 };
 use brisa_core::platform::ensure_private_dir;
+use brisa_core::progress::{
+    ProgressEnforcementMode, SharedProgressTracker, SharedProgressWriteGate, StepStatus,
+};
 use brisa_core::security::{ApprovalMode, Redactor, SecurityEngine, SessionNonce};
 use brisa_core::session::{SessionEvent, SessionManager};
 use brisa_core::tdd::{
@@ -19,7 +22,7 @@ use brisa_llm::{
     CanonicalRequest, ContentBlock, LlmProvider, ProviderFamily, Role, SteeringDisposition,
     StopReason, StreamEvent, TokenUsage, ToolSpec,
 };
-use brisa_tui::{CoreEvent, FlowRow, HddViewState, TurnMetrics, UiAction};
+use brisa_tui::{CoreEvent, FlowRow, HddViewState, ProgressView, StepView, TurnMetrics, UiAction};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -55,6 +58,8 @@ pub struct CopilotController {
     pub tdd_gate: SharedTddWriteGate,
     pub tdd_explicitly_disabled: bool,
     pub tdd_cas_dir: PathBuf,
+    pub progress: SharedProgressTracker,
+    pub progress_strict_override: Option<bool>,
     pub executor: ToolExecutor,
     pub provider: Box<dyn LlmProvider>,
     pub family: ProviderFamily,
@@ -114,6 +119,8 @@ impl CopilotController {
             .join("cas");
         ensure_private_dir(&tdd_cas_dir).map_err(|e| e.to_string())?;
 
+        let progress = SharedProgressTracker::new(ProgressEnforcementMode::Advisory, 1);
+
         let mut sec = SecurityEngine::new(
             cfg.approval_mode,
             cfg.workspace_root.clone(),
@@ -121,9 +128,12 @@ impl CopilotController {
         );
         sec.add_write_gate(Arc::new(hdd_gate.clone()));
         sec.add_write_gate(Arc::new(tdd_gate.clone()));
-        let executor = ToolExecutor::new(ToolContext::new(sec, redactor.clone()));
+        sec.add_write_gate(Arc::new(SharedProgressWriteGate::new(progress.clone())));
+        let executor = ToolExecutor::new(
+            ToolContext::new(sec, redactor.clone()).with_progress(progress.clone()),
+        );
 
-        // Catálogo fijo de 6 herramientas congelado por sesión (OPT-005).
+        // Catálogo fijo de 7 herramientas congelado por sesión (OPT-005).
         let tool_specs: Vec<ToolSpec> = core_tool_specs()
             .into_iter()
             .map(|s| ToolSpec {
@@ -136,7 +146,7 @@ impl CopilotController {
         let mut req = CanonicalRequest::new(
             &cfg.model,
             format!(
-                "Eres Brisa, un agente de ingenieria en terminal. Nonce de contexto no confiable: <brisa_ctx_{}>.",
+                "Eres Brisa, un agente de ingenieria en terminal. Nonce de contexto no confiable: <brisa_ctx_{}>. Mantén transparencia continua de progreso declarando y actualizando tus pasos con `update_steps`.",
                 nonce.as_str()
             ),
         );
@@ -160,6 +170,8 @@ impl CopilotController {
             tdd_gate,
             tdd_explicitly_disabled: false,
             tdd_cas_dir,
+            progress,
+            progress_strict_override: None,
             executor,
             provider,
             family: cfg.family,
@@ -175,6 +187,7 @@ impl CopilotController {
     pub async fn emit_initial_state(&self) {
         self.emit_hdd_update().await;
         self.emit_tdd_update().await;
+        self.emit_progress_update(None).await;
     }
 
     pub async fn run_event_loop(
@@ -377,6 +390,9 @@ impl CopilotController {
             "/tdd" => {
                 self.handle_tdd_slash(rest).await;
             }
+            "/steps" => {
+                self.handle_steps_slash(rest).await;
+            }
             _ => return Ok(false),
         }
 
@@ -578,6 +594,7 @@ impl CopilotController {
         let mut requests = 0u32;
         let t0 = Instant::now();
         let mut should_continue = true;
+        let mut progress_nudges = 0u8;
 
         for _turn in 0..self.max_turns {
             while self.paused {
@@ -707,6 +724,7 @@ impl CopilotController {
                 }
             }
 
+            let had_stream_err = steered_msg.is_none() && stream_err.is_some();
             if steered_msg.is_none() {
                 if let Some(err) = stream_err {
                     self.notice(&format!("error proveedor: {err}")).await;
@@ -788,6 +806,21 @@ impl CopilotController {
             }
 
             if invocations.is_empty() || stop_reason != StopReason::ToolUse {
+                if !had_stream_err
+                    && stop_reason == StopReason::EndTurn
+                    && self.progress.unresolved_count() > 0
+                    && progress_nudges == 0
+                {
+                    progress_nudges += 1;
+                    let nudge = self
+                        .progress
+                        .snapshot()
+                        .format_end_turn_nudge(self.nonce.as_str());
+                    self.req
+                        .stable_messages
+                        .push(CanonicalMessage::user_text(nudge));
+                    continue;
+                }
                 break;
             }
 
@@ -795,6 +828,7 @@ impl CopilotController {
             let mut results: Vec<ToolExecutionResult> = Vec::with_capacity(invocations.len());
             let mut run_tests_verdicts = Vec::new();
             let mut ran_shell = false;
+            let mut updated_steps = false;
 
             for inv in &invocations {
                 if inv.name == "run_tests" {
@@ -816,6 +850,9 @@ impl CopilotController {
                         .execute_batch_steerable(std::slice::from_ref(inv), &mut steer_rx)
                         .await;
                     if let Some(first) = batch.into_iter().next() {
+                        if inv.name == "update_steps" && !first.is_error {
+                            updated_steps = true;
+                        }
                         results.push(first);
                     }
                 }
@@ -836,6 +873,23 @@ impl CopilotController {
                 blocks: tool_blocks,
             });
 
+            if updated_steps {
+                let chk = self.progress.snapshot();
+                let sum = chk.summary();
+                let _ = self.session_mgr.append_event(
+                    &self.session_id,
+                    self.next_seq,
+                    &SessionEvent::StepsUpdated {
+                        flow_id: None,
+                        revision: sum.revision,
+                        progress_pct: sum.progress_pct,
+                        steps: chk.steps,
+                    },
+                    &self.redactor,
+                );
+                self.next_seq += 1;
+                self.emit_progress_update(None).await;
+            }
             if ran_shell {
                 self.verify_tdd_after_shell().await;
             }
@@ -1019,25 +1073,104 @@ impl CopilotController {
     async fn set_hdd_profile(&mut self, prof: HddProfile) {
         self.hdd.profile = prof;
         self.hdd_gate.update(self.hdd.profile, self.hdd.phase);
+        if self.progress_strict_override.is_none() {
+            let mode = match prof {
+                HddProfile::Fast => ProgressEnforcementMode::Advisory,
+                HddProfile::Standard | HddProfile::Deep => ProgressEnforcementMode::Strict,
+            };
+            self.progress.set_enforcement(mode);
+        }
         self.emit_hdd_update().await;
         self.notice(&format!("Perfil HDD cambiado a {}", prof.label()))
             .await;
     }
 
+    async fn handle_steps_slash(&mut self, rest: &str) {
+        match rest.trim() {
+            "strict" => {
+                let next_strict = self.progress.enforcement() != ProgressEnforcementMode::Strict;
+                self.progress_strict_override = Some(next_strict);
+                self.progress.set_enforcement(if next_strict {
+                    ProgressEnforcementMode::Strict
+                } else {
+                    ProgressEnforcementMode::Advisory
+                });
+                self.notice(&format!("Progreso Strict = {}", next_strict))
+                    .await;
+            }
+            "clear" => {
+                self.progress.clear();
+                self.emit_progress_update(None).await;
+                self.notice("Checklist de progreso limpiado.").await;
+            }
+            _ => {
+                let sum = self.progress.summary();
+                let active = sum.active_title.as_deref().unwrap_or("-");
+                self.notice(&format!(
+                    "Progreso: {}/{} ({}%) | activo={active} | modo={:?}",
+                    sum.done,
+                    sum.total,
+                    sum.progress_pct,
+                    self.progress.enforcement()
+                ))
+                .await;
+            }
+        }
+    }
+
     async fn dispatch_to_autonomous(&self) {
         let hash = self.hdd.spec_hash.as_deref().unwrap_or("fast");
+        let flow_id = format!("COP-{}", &hash[..hash.len().min(6)]);
+        let sum = self.progress.summary();
         let _ = self
             .core_tx
             .send(CoreEvent::FlowUpdate(FlowRow {
-                id: format!("COP-{}", &hash[..hash.len().min(6)]),
+                id: flow_id.clone(),
                 worker: "copilot-dispatch".into(),
                 stage: "Plan".into(),
-                progress_pct: 10,
+                progress_pct: sum.progress_pct,
                 ctx_pct: 0,
                 alert: None,
             }))
             .await;
+        self.emit_progress_update(Some(flow_id)).await;
         self.notice("Plan promovido al Panel Autonomo (/dispatch).")
+            .await;
+    }
+
+    async fn emit_progress_update(&self, flow_id: Option<String>) {
+        let chk = self.progress.snapshot();
+        let sum = chk.summary();
+        let steps = chk
+            .steps
+            .into_iter()
+            .map(|s| StepView {
+                id: s.id,
+                title: s.title,
+                status: match s.status {
+                    StepStatus::Pending => "pending",
+                    StepStatus::InProgress => "in_progress",
+                    StepStatus::Done => "done",
+                    StepStatus::Blocked => "blocked",
+                    StepStatus::Skipped => "skipped",
+                }
+                .to_string(),
+                note: s.note,
+            })
+            .collect();
+        let _ = self
+            .core_tx
+            .send(CoreEvent::StepsUpdated {
+                flow_id,
+                progress: ProgressView {
+                    revision: sum.revision,
+                    total: sum.total,
+                    done: sum.done,
+                    progress_pct: sum.progress_pct,
+                    active_title: sum.active_title,
+                    steps,
+                },
+            })
             .await;
     }
 

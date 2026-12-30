@@ -349,3 +349,114 @@ fn synthesizes_valid_tool_results_for_interrupted_ids() {
         if tool_use_id == "t2" && content == "[moved to bg: job_id=job_9]"
     ));
 }
+
+#[tokio::test]
+async fn strict_progress_blocks_mutation_nudges_end_turn_and_preserves_tool_schema() {
+    let ws = TempDirGuard::new("prog-e2e");
+    let data = TempDirGuard::new("prog-data");
+    fs::create_dir_all(ws.0.join("src")).unwrap();
+    fs::write(ws.0.join("src/main.rs"), "fn main() {}\n").unwrap();
+
+    // Turno 1: intenta escribir sin update_steps (bloqueado en Strict),
+    // luego declara update_steps (in_progress) y trata de cerrar EndTurn -> recibe 1 nudge y cierra.
+    let turns = Arc::new(Mutex::new(VecDeque::from([
+        vec![
+            StreamEvent::ToolUseStart {
+                id: "u1".into(),
+                name: "update_steps".into(),
+            },
+            StreamEvent::ToolUseInputDelta {
+                id: "u1".into(),
+                partial_json: r#"{"steps":[{"title":"Editar main","status":"in_progress"}]}"#
+                    .into(),
+            },
+            StreamEvent::Done(StopReason::ToolUse),
+        ],
+        vec![
+            StreamEvent::TextDelta("casi listo".into()),
+            StreamEvent::Done(StopReason::EndTurn),
+        ],
+        vec![
+            StreamEvent::ToolUseStart {
+                id: "u2".into(),
+                name: "update_steps".into(),
+            },
+            StreamEvent::ToolUseInputDelta {
+                id: "u2".into(),
+                partial_json: r#"{"steps":[{"title":"Editar main","status":"done"}]}"#.into(),
+            },
+            StreamEvent::Done(StopReason::ToolUse),
+        ],
+        vec![
+            StreamEvent::TextDelta("cerrado".into()),
+            StreamEvent::Done(StopReason::EndTurn),
+        ],
+    ])));
+    let hashes = Arc::new(Mutex::new(Vec::new()));
+    let provider = Box::new(MockProvider {
+        turns,
+        seen_tools_hashes: Arc::clone(&hashes),
+    });
+
+    let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(64);
+    let (_ui_tx, mut ui_rx) = mpsc::channel::<UiAction>(16);
+
+    let mut ctrl = CopilotController::new(
+        CopilotConfig {
+            workspace_root: ws.0.clone(),
+            brisa_data_dir: data.0.clone(),
+            approval_mode: ApprovalMode::Auto,
+            family: ProviderFamily::Anthropic,
+            model: "claude-sonnet-4-5".into(),
+            max_turns: 8,
+            tdd_enabled: false,
+            tdd_review_red: false,
+        },
+        provider,
+        Redactor::from_key([8u8; 32]),
+        core_tx,
+    )
+    .unwrap();
+
+    assert_eq!(ctrl.req.tools.len(), 7);
+    let baseline = serde_json::to_string(&ctrl.req.tools).unwrap();
+
+    // /steps strict activa ProgressEnforcementMode::Strict en Copiloto Rápido.
+    assert!(ctrl.handle_slash_command("/steps strict").await.unwrap());
+    let blocked = ctrl
+        .executor
+        .execute_one(&ToolInvocation {
+            id: "w_pre".into(),
+            name: "write_file".into(),
+            input: json!({ "path": "src/main.rs", "content": "fn main() {}" }),
+        })
+        .await;
+    assert!(blocked.is_error);
+    assert!(
+        blocked.content.contains("transparencia de progreso"),
+        "actual: {}",
+        blocked.content
+    );
+
+    ctrl.run_next_prompt("haz el cambio".into(), &mut ui_rx)
+        .await
+        .unwrap();
+
+    // Todos los turnos mantuvieron exactamente el mismo schema de 7 tools (OPT-005).
+    {
+        let seen = hashes.lock().unwrap();
+        assert_eq!(seen.len(), 4);
+        assert!(seen.iter().all(|h| h == &baseline));
+    }
+
+    // Se emitió CoreEvent::StepsUpdated con 100% al cerrar.
+    let mut saw_100 = false;
+    while let Ok(ev) = core_rx.try_recv() {
+        if let CoreEvent::StepsUpdated { progress, .. } = ev {
+            if progress.progress_pct == 100 {
+                saw_100 = true;
+            }
+        }
+    }
+    assert!(saw_100);
+}
