@@ -137,6 +137,7 @@ pub fn handle_key_event(state: &mut AppState, key: KeyEvent) -> Option<UiAction>
                             .map(|f| f.id.clone())
                     })
                 {
+                    state.switch_tab(ActiveTab::Copilot);
                     return Some(UiAction::DrillDownFlow(flow_id));
                 }
                 return None;
@@ -315,11 +316,19 @@ pub fn handle_key_event(state: &mut AppState, key: KeyEvent) -> Option<UiAction>
                 state.dirty = true;
                 Some(UiAction::SelectFlow(state.autonomous.selected_flow))
             }
-            KeyCode::Enter => state
-                .autonomous
-                .flows
-                .get(state.autonomous.selected_flow)
-                .map(|f| UiAction::DrillDownFlow(f.id.clone())),
+            KeyCode::Enter => {
+                if let Some(flow_id) = state
+                    .autonomous
+                    .flows
+                    .get(state.autonomous.selected_flow)
+                    .map(|f| f.id.clone())
+                {
+                    state.switch_tab(ActiveTab::Copilot);
+                    Some(UiAction::DrillDownFlow(flow_id))
+                } else {
+                    None
+                }
+            }
             KeyCode::Char('d') => {
                 state.modal = ActiveModal::EvidenceDetail;
                 state.dirty = true;

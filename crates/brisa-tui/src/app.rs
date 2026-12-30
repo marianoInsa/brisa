@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Pestañas superiores de modo (`DP-021`: estrictamente 2 pestañas).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum ActiveTab {
     #[default]
     Copilot,
@@ -239,6 +239,7 @@ pub enum CoreEvent {
         open: bool,
         reason: Option<String>,
     },
+    TabChanged(ActiveTab),
 }
 
 /// Acciones emitidas por la TUI hacia el controlador del núcleo.
@@ -478,6 +479,9 @@ impl AppState {
                     self.autonomous.pending_osc9_alert = Some(clean.clone());
                     self.status_banner = Some(clean);
                 }
+            }
+            CoreEvent::TabChanged(tab) => {
+                self.tab = tab;
             }
         }
         self.dirty = true;

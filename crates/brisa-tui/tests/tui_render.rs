@@ -366,6 +366,14 @@ fn autonomous_panel_shows_evidence_card_alerts_navigation_and_sanitizes_osc() {
         ),
         Some(UiAction::DrillDownFlow("ORD-2".into()))
     );
+    assert_eq!(state.tab, ActiveTab::Copilot);
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL)
+        ),
+        Some(UiAction::SwitchTab(ActiveTab::Autonomous))
+    );
 
     // Shift+S solicita ToggleAutoLand sin mutar estado localmente sin Pre-Flight.
     let prev_auto = state.autonomous.auto_land;
