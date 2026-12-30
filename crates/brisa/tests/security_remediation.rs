@@ -828,6 +828,7 @@ async fn reset_metrics_reloads_fresh_snapshot_and_edit_reads_are_bounded() {
     );
 }
 
+#[cfg(unix)]
 fn root_file_secret(ws: &TempDirGuard) -> PathBuf {
     let path = ws.0.join("secret-target.md");
     fs::write(
