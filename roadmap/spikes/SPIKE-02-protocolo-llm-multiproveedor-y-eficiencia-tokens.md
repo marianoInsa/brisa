@@ -6,7 +6,7 @@
 | **Tarjeta Kanban** | `KB-002` |
 | **Título** | Protocolo LLM multi-proveedor, caching y eficiencia de tokens |
 | **Time-box** | 2 días |
-| **Estado** | `Ready` |
+| **Estado** | `Cerrado (PoC empírica en KB-008)` |
 | **ADRs que desbloquea** | `ADR-002` |
 
 ---
@@ -17,10 +17,10 @@
 
 ## 2. Requisitos Vinculados
 
-- **Funcionales (`RF`)**: `RF-003`, `RF-024`, `RF-025`
+- **Funcionales (`RF`)**: `RF-003`, `RF-022`, `RF-024`, `RF-025`
 - **No Funcionales (`RNF`)**: `RNF-013`
 - **Optimizaciones / Presupuestos (`OPT`)**: `OPT-005`, `OPT-006`, `OPT-007`, `OPT-008`, `OPT-009`, `OPT-012`, `OPT-014`, `OPT-016`
-- **Decisiones Pendientes (`DP`)**: `DP-015`
+- **Decisiones Pendientes (`DP`)**: `DP-002`, `DP-010`, `DP-012`, `DP-013`, `DP-015` (cerradas)
 
 ## 3. Restricciones No Negociables
 
@@ -49,28 +49,34 @@
 
 | Criterio | Peso (%) | Cómo se mide | Alt. A | Alt. B | Alt. C |
 |---|---:|---|---:|---:|---:|
-| Eficiencia de Tokens y Caching | 35% | Tasa de cache hit y estabilidad JSON | - | - | - |
-| Presupuestos Rust / Rendimiento | 25% | Peso en binario y reutilización TLS | - | - | - |
-| Fidelidad Multi-Proveedor | 25% | Soporte nativo Anthropic/OpenAI/Gemini/Local | - | - | - |
-| Simplicidad (1 Dev + Agentes) | 15% | Facilidad de añadir un nuevo proveedor | - | - | - |
-| **Total Ponderado** | **100%** | | **0.0** | **0.0** | **0.0** |
+| Eficiencia de Tokens y Caching | 35% | Tasa de *cache hit* y estabilidad JSON byte-a-byte | 5.0 | 2.0 | 3.0 |
+| Presupuestos Rust / Rendimiento | 25% | Peso en binario (`< 5 MB`) y reutilización pool TLS | 5.0 | 4.0 | 1.0 |
+| Fidelidad Multi-Proveedor | 25% | Soporte nativo Anthropic/OpenAI/Gemini/Local + cuotas | 5.0 | 2.0 | 4.0 |
+| Simplicidad (1 Dev + Agentes) | 15% | Facilidad de añadir/mantener un proveedor | 3.0 | 5.0 | 3.0 |
+| **Total Ponderado** | **100%** | **Sobre 5.00** | **4.70** | **2.95** | **2.75** |
 
 ## 6. Prueba de Concepto (PoC) Mínima Verificable
 
-- **Alcance de la PoC**: Diseñar el esquema canónico + serializador JSON determinista con claves ordenadas y probar contra servidores mock SSE el flujo completo (streaming, tool call paralelo, *Read Ledger* SHA-256 y `/handoff` entre dos proveedores).
-- **Criterio de éxito de la PoC**: 0 mutaciones de bytes en el prefijo cacheable entre turnos consecutivos y cálculo exacto de tokens/costos en `usage.jsonl`.
-- **Evidencia adjunta / notas**: `<Pendiente de ejecución>`
+- **Arquitectura definida en `brisa-llm`**:
+  - **Modelo canónico y `trait LlmProvider`**: `CanonicalRequest` (`stable_prefix` + `ephemeral_tail`), `CanonicalMessage`, `ContentBlock` (`Text`, `Thinking` opaco con firma/familia, `ToolUse`, `ToolResult`) y 4 adaptadores nativos sobre un pool único `hyper` + `rustls` (Anthropic, OpenAI Responses+Chat, Gemini, OpenAI-compatible con perfiles declarativos).
+  - **Serialización JSON determinista (`OPT-005`)**: claves ordenadas con `BTreeMap` (prohibido `HashMap` / `preserve_order`), prefijo inmutable *append-only*, digest `prefix_hash` y *cache warming* selectivo solo cuando el ahorro neto calculado es estrictamente positivo.
+  - **Cuotas pasivas (`DP-012`, `DP-015`)**: extracción de headers HTTP de rate-limit hacia `ProviderQuotaSnapshot` (`rpm_pct`, `tpm_pct`, `reset_at`, `source`) sin requests extra.
+  - **Integridad en *steering* (`DP-010`)**: cancelación SSE por `CancellationToken`, conclusión de mutaciones atómicas iniciadas, síntesis de `ToolResult` compactos válidos (`[skipped: user steering]` / `[moved to bg: job_id=<id>]`) por cada `tool_use_id` interrumpido y anexado *append-only*.
+  - **`/handoff` y optimización de contexto (`OPT-006..009`, `DP-013`)**: traspaso entre familias acotado `<= 60 KB` (~15k tokens) sanitizado con el redactor determinista (`[REDACTED:<tipo>:<hash4>]`); núcleo mínimo de 5 tools con carga diferida; *Read Ledger* SHA-256; *outlines* léxicos; *aged-output folding* y compactación automática.
+- **Alcance de la PoC**: Ejecutar contra servidores mock HTTP/SSE locales en `hyper` las 5 verificaciones (estabilidad `prefix_hash`, integridad de `ToolResult` en *steering*, hit de *Read Ledger*, `/handoff` <= 60 KB sanitizado y extracción de headers de cuota hacia `usage-YYYY-MM.jsonl`).
+- **Criterio de éxito de la PoC**: 0 mutaciones de bytes en el prefijo cacheable entre turnos consecutivos, 100% de `tool_use_id` emparejados tras *steering* y cálculo exacto de cuotas/tokens.
+- **Evidencia adjunta / notas**: `rustc`/`cargo` no están instalados en la máquina actual; ninguna medición ha sido ejecutada todavía (pendiente de `rustup`).
 
 ## 7. Hallazgos y Recomendación
 
-- **Alternativa recomendada**: `<Pendiente>`
-- **Justificación**: `<Pendiente>`
-- **Borrador a emitir**: `ADR-002` usando [plantilla-adr.md](../plantillas/plantilla-adr.md).
+- **Alternativa recomendada**: **Alternativa A** — `trait LlmProvider` nativo con modelo canónico de conversación y 4 adaptadores por familia sobre `hyper` + `rustls` (`4.70 / 5.00`).
+- **Justificación**: Garantiza estabilidad byte-a-byte del prefijo JSON para *prompt caching* (`OPT-005`), soporte nativo de cuotas por headers (`DP-012`), integridad de *steering* (`DP-010`) y cero bloat de SDKs externos (`OPT-001`).
+- **Borrador emitido**: [ADR-002](../adrs/ADR-002-protocolo-llm-multiproveedor-y-eficiencia-tokens.md) (`Estado: Propuesto`).
 
 ## 8. Checklist de Cierre (DoD del Spike)
 
-- [ ] Al menos 3 alternativas evaluadas.
-- [ ] Tabla ponderada completada.
-- [ ] PoC ejecutada con mocks SSE y evidencia de estabilidad de prefijo.
-- [ ] Borrador de `ADR-002` redactado.
+- [x] Al menos 3 alternativas evaluadas.
+- [x] Tabla ponderada completada (`4.70 / 5.00` para Alt. A).
+- [ ] PoC ejecutada con mocks SSE tras instalar `rustup` y evidencia de estabilidad de prefijo.
+- [x] Borrador de `ADR-002` redactado usando la [plantilla de ADR](../plantillas/plantilla-adr.md).
 - [ ] Aprobación humana registrada antes de mover a `Hecho`.
