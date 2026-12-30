@@ -3,18 +3,28 @@
 use crate::error::LearnError;
 use crate::grouper::EvidenceRef;
 use crate::memory::{CommentFinding, HygienePreference};
+use crate::private_fs::{
+    ensure_private_state_parents, verify_after_write, verify_private_state_path,
+};
 use crate::skill_store::{validate_skill_content, validate_skill_id};
-use brisa_core::security::{is_sensitive_path, sanitize_untrusted_text};
+use brisa_core::platform::{atomic_write_private, canonical_repo_hash, FileLockGuard};
+use brisa_core::security::{is_sensitive_path, sanitize_untrusted_text, Redactor};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub const MAX_CLEANUP_OCCURRENCES: usize = 50;
+pub const RATCHET_STATE_SCHEMA_VERSION: u32 = 1;
+const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_SEARCH_FILE_BYTES: u64 = 1024 * 1024;
 const MAX_SNIPPET_CHARS: usize = 200;
 const MAX_SKILL_RULE_CHARS: usize = 2000;
+const MAX_EVIDENCE_EXCERPT_CHARS: usize = 280;
+const MAX_SKILL_MD_CHARS: usize = 64 * 1024;
 
 const IGNORED_DIRS: &[&str] = &[
     ".git",
@@ -151,10 +161,41 @@ impl RatchetTrigger {
     }
 }
 
+fn default_ratchet_schema() -> u32 {
+    RATCHET_STATE_SCHEMA_VERSION
+}
+
+/// Estado persistido en `<brisa_data_dir>/projects/<repo-hash>/ratchet-state.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RatchetState {
+    #[serde(default = "default_ratchet_schema")]
+    pub schema_version: u32,
+    #[serde(default)]
+    pub proposals: Vec<RatchetProposal>,
+    #[serde(default)]
+    pub decisions: Vec<RatchetDecision>,
+}
+
+impl Default for RatchetState {
+    fn default() -> Self {
+        Self {
+            schema_version: RATCHET_STATE_SCHEMA_VERSION,
+            proposals: Vec::new(),
+            decisions: Vec::new(),
+        }
+    }
+}
+
+fn default_redactor() -> Redactor {
+    Redactor::ephemeral().unwrap_or_else(|_| Redactor::from_key([0x5a; 32]))
+}
+
 /// Escalera determinística Cleanup → Regla → Skill con HITL obligatorio.
 pub struct RatchetEscalator {
     workspace_root: PathBuf,
     brisa_data_dir: Option<PathBuf>,
+    repo_hash: Option<String>,
+    redactor: Redactor,
     proposals: Vec<RatchetProposal>,
     decisions: Vec<RatchetDecision>,
 }
@@ -164,18 +205,127 @@ impl RatchetEscalator {
         Self {
             workspace_root: workspace_root.into(),
             brisa_data_dir: None,
+            repo_hash: None,
+            redactor: default_redactor(),
             proposals: Vec::new(),
             decisions: Vec::new(),
         }
     }
 
+    /// Abre el estado persistido (o inicia vacío si aún no existe).
+    pub fn open(
+        workspace_root: impl Into<PathBuf>,
+        brisa_data_dir: impl Into<PathBuf>,
+    ) -> Result<Self, LearnError> {
+        Self::open_with_redactor(workspace_root, brisa_data_dir, default_redactor())
+    }
+
+    /// Abre el estado persistido redactando todo con el `Redactor` indicado.
+    pub fn open_with_redactor(
+        workspace_root: impl Into<PathBuf>,
+        brisa_data_dir: impl Into<PathBuf>,
+        redactor: Redactor,
+    ) -> Result<Self, LearnError> {
+        let workspace_root = workspace_root.into();
+        let brisa_data_dir = brisa_data_dir.into();
+        let repo_hash = canonical_repo_hash(&workspace_root)?;
+        let path = ratchet_state_path_for(&brisa_data_dir, &repo_hash);
+        verify_private_state_path(&path)?;
+        let state = if path.exists() {
+            let _lock = FileLockGuard::acquire(&ratchet_lock_path(&path), LOCK_TIMEOUT)?;
+            let mut state = load_ratchet_state_locked(&path)?;
+            let before = state.clone();
+            redact_ratchet_state(&mut state, &redactor);
+            if state != before {
+                save_ratchet_state_locked(&path, &mut state, &redactor)?;
+            }
+            state
+        } else {
+            RatchetState::default()
+        };
+        Ok(Self {
+            workspace_root,
+            brisa_data_dir: Some(brisa_data_dir),
+            repo_hash: Some(repo_hash),
+            redactor,
+            proposals: state.proposals,
+            decisions: state.decisions,
+        })
+    }
+
     pub fn with_brisa_data_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.brisa_data_dir = Some(dir.into());
+        self.repo_hash = canonical_repo_hash(&self.workspace_root).ok();
+        self
+    }
+
+    pub fn with_redactor(mut self, redactor: Redactor) -> Self {
+        self.redactor = redactor;
         self
     }
 
     pub fn workspace_root(&self) -> &Path {
         &self.workspace_root
+    }
+
+    pub fn state_path(&self) -> Option<PathBuf> {
+        let data = self.brisa_data_dir.as_ref()?;
+        let hash = self
+            .repo_hash
+            .clone()
+            .or_else(|| canonical_repo_hash(&self.workspace_root).ok())?;
+        Some(ratchet_state_path_for(data, &hash))
+    }
+
+    fn resolve_state_path(&mut self) -> Result<Option<PathBuf>, LearnError> {
+        let Some(data) = self.brisa_data_dir.clone() else {
+            return Ok(None);
+        };
+        if self.repo_hash.is_none() {
+            self.repo_hash = Some(canonical_repo_hash(&self.workspace_root)?);
+        }
+        let hash = self
+            .repo_hash
+            .as_deref()
+            .ok_or_else(|| LearnError::Validation("repo_hash ratchet ausente".to_string()))?;
+        Ok(Some(ratchet_state_path_for(&data, hash)))
+    }
+
+    fn persist_mutation<F, R>(&mut self, mutate: F) -> Result<R, LearnError>
+    where
+        F: FnOnce(&mut RatchetState) -> Result<R, LearnError>,
+    {
+        let Some(path) = self.resolve_state_path()? else {
+            let mut state = RatchetState {
+                schema_version: RATCHET_STATE_SCHEMA_VERSION,
+                proposals: self.proposals.clone(),
+                decisions: self.decisions.clone(),
+            };
+            redact_ratchet_state(&mut state, &self.redactor);
+            let result = mutate(&mut state)?;
+            state.schema_version = RATCHET_STATE_SCHEMA_VERSION;
+            redact_ratchet_state(&mut state, &self.redactor);
+            self.proposals = state.proposals;
+            self.decisions = state.decisions;
+            return Ok(result);
+        };
+        ensure_private_state_parents(&path)?;
+        let _lock = FileLockGuard::acquire(&ratchet_lock_path(&path), LOCK_TIMEOUT)?;
+        let mut state = load_ratchet_state_locked(&path)?;
+        let local = RatchetState {
+            schema_version: RATCHET_STATE_SCHEMA_VERSION,
+            proposals: self.proposals.clone(),
+            decisions: self.decisions.clone(),
+        };
+        merge_ratchet_state(&mut state, &local);
+        redact_ratchet_state(&mut state, &self.redactor);
+        let result = mutate(&mut state)?;
+        state.schema_version = RATCHET_STATE_SCHEMA_VERSION;
+        redact_ratchet_state(&mut state, &self.redactor);
+        save_ratchet_state_locked(&path, &mut state, &self.redactor)?;
+        self.proposals = state.proposals;
+        self.decisions = state.decisions;
+        Ok(result)
     }
 
     pub fn proposals(&self) -> &[RatchetProposal] {
@@ -195,35 +345,14 @@ impl RatchetEscalator {
         &mut self,
         trigger: &RatchetTrigger,
     ) -> Result<Vec<RatchetProposal>, LearnError> {
-        if trigger.signature.chars().any(char::is_control)
-            || trigger.proposed_rule.chars().any(char::is_control)
-        {
-            return Err(LearnError::Validation(
-                "trigger de ratchet contiene caracteres de control".to_string(),
-            ));
-        }
-        let signature = sanitize_untrusted_text(&trigger.signature)
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        if signature.is_empty() {
-            return Err(LearnError::Validation(
-                "trigger de ratchet requiere firma no vacía".to_string(),
-            ));
-        }
-        let rule = sanitize_untrusted_text(&trigger.proposed_rule)
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        if rule.is_empty() {
-            return Err(LearnError::Validation(
-                "trigger de ratchet requiere regla propuesta no vacía".to_string(),
-            ));
-        }
-        let (occurrences, truncated) = search_occurrences(
+        let trigger = sanitize_trigger(trigger, &self.redactor)?;
+        let signature = trigger.signature.clone();
+        let rule = trigger.proposed_rule.clone();
+        let (occurrences, truncated) = search_occurrences_with_redactor(
             &self.workspace_root,
             &trigger.anti_pattern,
             self.brisa_data_dir.as_deref(),
+            &self.redactor,
         )?;
         let mut generated = Vec::new();
 
@@ -261,7 +390,7 @@ impl RatchetEscalator {
                 trigger.created_at_ms,
             ));
         } else {
-            let payload = build_skill_draft(trigger, &signature, &rule)?;
+            let payload = build_skill_draft(&trigger, &signature, &rule)?;
             generated.push(build_proposal(
                 &signature,
                 RatchetLevel::SkillDraft,
@@ -270,22 +399,24 @@ impl RatchetEscalator {
             ));
         }
 
-        let mut result = Vec::new();
-        for proposal in generated {
-            if let Some(existing) = self
-                .proposals
-                .iter()
-                .find(|item| item.id == proposal.id)
-                .cloned()
-            {
-                result.push(existing);
-            } else {
-                self.proposals.push(proposal.clone());
-                result.push(proposal);
+        self.persist_mutation(|state| {
+            let mut result = Vec::new();
+            for proposal in generated {
+                if let Some(existing) = state
+                    .proposals
+                    .iter()
+                    .find(|item| item.id == proposal.id)
+                    .cloned()
+                {
+                    result.push(existing);
+                } else {
+                    state.proposals.push(proposal.clone());
+                    result.push(proposal);
+                }
             }
-        }
-        result.sort_by_key(|proposal| proposal.level);
-        Ok(result)
+            result.sort_by_key(|proposal| proposal.level);
+            Ok(result)
+        })
     }
 
     /// Aprueba explícitamente una propuesta y devuelve la acción aplicable (no escribe archivos).
@@ -294,26 +425,34 @@ impl RatchetEscalator {
         proposal_id: &str,
         now_ms: u64,
     ) -> Result<RatchetDecision, LearnError> {
-        let index = self
-            .proposals
-            .iter()
-            .position(|proposal| proposal.id == proposal_id)
-            .ok_or_else(|| LearnError::NotFound(format!("propuesta ratchet {proposal_id}")))?;
-        if self.proposals[index].status != RatchetStatus::Pending {
-            return Err(LearnError::Validation(format!(
-                "propuesta ratchet {proposal_id} ya fue decidida"
-            )));
-        }
-        self.proposals[index].status = RatchetStatus::Approved;
-        self.proposals[index].decided_at_ms = Some(now_ms);
-        let decision = RatchetDecision {
-            proposal_id: proposal_id.to_string(),
-            approved: true,
-            decided_at_ms: now_ms,
-            action: Some(self.proposals[index].payload.clone()),
-        };
-        self.decisions.push(decision.clone());
-        Ok(decision)
+        let proposal_id = proposal_id.to_string();
+        self.persist_mutation(|state| {
+            let index = state
+                .proposals
+                .iter()
+                .position(|proposal| proposal.id == proposal_id)
+                .ok_or_else(|| LearnError::NotFound(format!("propuesta ratchet {proposal_id}")))?;
+            if state.proposals[index].status != RatchetStatus::Pending
+                || state
+                    .decisions
+                    .iter()
+                    .any(|decision| decision.proposal_id == proposal_id)
+            {
+                return Err(LearnError::Validation(format!(
+                    "propuesta ratchet {proposal_id} ya fue decidida"
+                )));
+            }
+            state.proposals[index].status = RatchetStatus::Approved;
+            state.proposals[index].decided_at_ms = Some(now_ms);
+            let decision = RatchetDecision {
+                proposal_id: proposal_id.clone(),
+                approved: true,
+                decided_at_ms: now_ms,
+                action: Some(state.proposals[index].payload.clone()),
+            };
+            state.decisions.push(decision.clone());
+            Ok(decision)
+        })
     }
 
     /// Rechaza una propuesta y registra la decisión HITL sin aplicar nada.
@@ -322,27 +461,249 @@ impl RatchetEscalator {
         proposal_id: &str,
         now_ms: u64,
     ) -> Result<RatchetDecision, LearnError> {
-        let index = self
-            .proposals
-            .iter()
-            .position(|proposal| proposal.id == proposal_id)
-            .ok_or_else(|| LearnError::NotFound(format!("propuesta ratchet {proposal_id}")))?;
-        if self.proposals[index].status != RatchetStatus::Pending {
-            return Err(LearnError::Validation(format!(
-                "propuesta ratchet {proposal_id} ya fue decidida"
-            )));
-        }
-        self.proposals[index].status = RatchetStatus::Rejected;
-        self.proposals[index].decided_at_ms = Some(now_ms);
-        let decision = RatchetDecision {
-            proposal_id: proposal_id.to_string(),
-            approved: false,
-            decided_at_ms: now_ms,
-            action: None,
-        };
-        self.decisions.push(decision.clone());
-        Ok(decision)
+        let proposal_id = proposal_id.to_string();
+        self.persist_mutation(|state| {
+            let index = state
+                .proposals
+                .iter()
+                .position(|proposal| proposal.id == proposal_id)
+                .ok_or_else(|| LearnError::NotFound(format!("propuesta ratchet {proposal_id}")))?;
+            if state.proposals[index].status != RatchetStatus::Pending
+                || state
+                    .decisions
+                    .iter()
+                    .any(|decision| decision.proposal_id == proposal_id)
+            {
+                return Err(LearnError::Validation(format!(
+                    "propuesta ratchet {proposal_id} ya fue decidida"
+                )));
+            }
+            state.proposals[index].status = RatchetStatus::Rejected;
+            state.proposals[index].decided_at_ms = Some(now_ms);
+            let decision = RatchetDecision {
+                proposal_id: proposal_id.clone(),
+                approved: false,
+                decided_at_ms: now_ms,
+                action: None,
+            };
+            state.decisions.push(decision.clone());
+            Ok(decision)
+        })
     }
+}
+
+/// Ruta privada del estado ratchet por repositorio.
+pub fn ratchet_state_path_for(brisa_data_dir: &Path, repo_hash: &str) -> PathBuf {
+    brisa_data_dir
+        .join("projects")
+        .join(repo_hash)
+        .join("ratchet-state.json")
+}
+
+fn ratchet_lock_path(path: &Path) -> PathBuf {
+    path.with_file_name("ratchet-state.json.lock")
+}
+
+fn load_ratchet_state_locked(path: &Path) -> Result<RatchetState, LearnError> {
+    verify_private_state_path(path)?;
+    if !path.exists() {
+        return Ok(RatchetState::default());
+    }
+    let bytes = fs::read(path)?;
+    let mut state: RatchetState = serde_json::from_slice(&bytes)?;
+    if state.schema_version == 0 {
+        state.schema_version = RATCHET_STATE_SCHEMA_VERSION;
+    }
+    if state.schema_version != RATCHET_STATE_SCHEMA_VERSION {
+        return Err(LearnError::Validation(format!(
+            "versión de estado ratchet no soportada: {}",
+            state.schema_version
+        )));
+    }
+    Ok(state)
+}
+
+fn save_ratchet_state_locked(
+    path: &Path,
+    state: &mut RatchetState,
+    redactor: &Redactor,
+) -> Result<(), LearnError> {
+    redact_ratchet_state(state, redactor);
+    ensure_private_state_parents(path)?;
+    let bytes = serde_json::to_vec_pretty(state)?;
+    atomic_write_private(path, &bytes)?;
+    verify_after_write(path)?;
+    Ok(())
+}
+
+fn sanitize_trigger(
+    trigger: &RatchetTrigger,
+    redactor: &Redactor,
+) -> Result<RatchetTrigger, LearnError> {
+    if trigger.signature.chars().any(char::is_control)
+        || trigger.proposed_rule.chars().any(char::is_control)
+    {
+        return Err(LearnError::Validation(
+            "trigger de ratchet contiene caracteres de control".to_string(),
+        ));
+    }
+    let signature = clean_redacted_single_line(redactor, &trigger.signature, 1024);
+    if signature.is_empty() {
+        return Err(LearnError::Validation(
+            "trigger de ratchet requiere firma no vacía".to_string(),
+        ));
+    }
+    let anti_pattern = clean_redacted_single_line(redactor, &trigger.anti_pattern, 1024);
+    let proposed_rule =
+        clean_redacted_single_line(redactor, &trigger.proposed_rule, MAX_SKILL_RULE_CHARS);
+    if proposed_rule.is_empty() {
+        return Err(LearnError::Validation(
+            "trigger de ratchet requiere regla propuesta no vacía".to_string(),
+        ));
+    }
+    let problem_summary = clean_redacted_single_line(redactor, &trigger.problem_summary, 400);
+    let mut triggers: Vec<String> = trigger
+        .triggers
+        .iter()
+        .map(|item| clean_redacted_single_line(redactor, item, 64))
+        .filter(|item| !item.is_empty())
+        .collect();
+    triggers.sort();
+    triggers.dedup();
+    triggers.truncate(16);
+    let evidence: Vec<EvidenceRef> = trigger
+        .evidence
+        .iter()
+        .map(|item| EvidenceRef {
+            session_id: clean_redacted_single_line(redactor, &item.session_id, 120),
+            seq: item.seq,
+            ts_unix_ms: item.ts_unix_ms,
+            kind: item.kind,
+            excerpt: clean_redacted_single_line(
+                redactor,
+                &item.excerpt,
+                MAX_EVIDENCE_EXCERPT_CHARS,
+            ),
+        })
+        .collect();
+    Ok(RatchetTrigger {
+        signature,
+        anti_pattern,
+        proposed_rule,
+        problem_summary,
+        mechanizable: trigger.mechanizable,
+        rule_kind: trigger.rule_kind,
+        triggers,
+        evidence,
+        created_at_ms: trigger.created_at_ms,
+    })
+}
+
+fn clean_redacted_single_line(redactor: &Redactor, text: &str, max_chars: usize) -> String {
+    let sanitized = sanitize_untrusted_text(text);
+    let redacted = redactor.redact(&sanitized);
+    let clean = sanitize_untrusted_text(&redacted);
+    let collapsed = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    truncate_chars(&collapsed, max_chars)
+}
+
+fn redact_preserve_lines(redactor: &Redactor, text: &str, max_chars: usize) -> String {
+    let sanitized = sanitize_untrusted_text(text);
+    let redacted = redactor.redact(&sanitized);
+    let clean = sanitize_untrusted_text(&redacted);
+    truncate_chars(&clean, max_chars)
+}
+
+fn redact_ratchet_state(state: &mut RatchetState, redactor: &Redactor) {
+    for proposal in &mut state.proposals {
+        proposal.id = clean_redacted_single_line(redactor, &proposal.id, 128);
+        proposal.signature = clean_redacted_single_line(redactor, &proposal.signature, 1024);
+        redact_payload(&mut proposal.payload, redactor);
+    }
+    for decision in &mut state.decisions {
+        decision.proposal_id = clean_redacted_single_line(redactor, &decision.proposal_id, 128);
+        if let Some(action) = &mut decision.action {
+            redact_payload(action, redactor);
+        }
+    }
+}
+
+fn redact_payload(payload: &mut RatchetProposalPayload, redactor: &Redactor) {
+    match payload {
+        RatchetProposalPayload::CleanupOrder(cleanup) => {
+            cleanup.pattern = clean_redacted_single_line(redactor, &cleanup.pattern, 1024);
+            cleanup.summary = clean_redacted_single_line(redactor, &cleanup.summary, 400);
+            for occurrence in &mut cleanup.occurrences {
+                occurrence.path = clean_redacted_single_line(redactor, &occurrence.path, 512);
+                occurrence.snippet =
+                    clean_redacted_single_line(redactor, &occurrence.snippet, MAX_SNIPPET_CHARS);
+            }
+        }
+        RatchetProposalPayload::DeterministicRule(rule) => {
+            rule.rule_id = clean_redacted_single_line(redactor, &rule.rule_id, 128);
+            rule.description = clean_redacted_single_line(redactor, &rule.description, 400);
+            rule.rule_content =
+                redact_preserve_lines(redactor, &rule.rule_content, MAX_SKILL_RULE_CHARS);
+        }
+        RatchetProposalPayload::SkillDraft(draft) => {
+            draft.id = clean_redacted_single_line(redactor, &draft.id, 128);
+            draft.name = clean_redacted_single_line(redactor, &draft.name, 80);
+            draft.description = clean_redacted_single_line(redactor, &draft.description, 400);
+            draft.proposed_rule =
+                redact_preserve_lines(redactor, &draft.proposed_rule, MAX_SKILL_RULE_CHARS);
+            draft.skill_md = redact_preserve_lines(redactor, &draft.skill_md, MAX_SKILL_MD_CHARS);
+        }
+    }
+}
+
+fn merge_ratchet_state(base: &mut RatchetState, local: &RatchetState) {
+    for proposal in &local.proposals {
+        match base
+            .proposals
+            .iter_mut()
+            .find(|existing| existing.id == proposal.id)
+        {
+            Some(existing) => {
+                if existing.status == RatchetStatus::Pending
+                    && proposal.status != RatchetStatus::Pending
+                {
+                    existing.status = proposal.status;
+                    existing.decided_at_ms = proposal.decided_at_ms;
+                }
+            }
+            None => base.proposals.push(proposal.clone()),
+        }
+    }
+    for decision in &local.decisions {
+        if base
+            .decisions
+            .iter()
+            .any(|existing| existing.proposal_id == decision.proposal_id)
+        {
+            continue;
+        }
+        base.decisions.push(decision.clone());
+        if let Some(proposal) = base
+            .proposals
+            .iter_mut()
+            .find(|proposal| proposal.id == decision.proposal_id)
+        {
+            if proposal.status == RatchetStatus::Pending {
+                proposal.status = if decision.approved {
+                    RatchetStatus::Approved
+                } else {
+                    RatchetStatus::Rejected
+                };
+                proposal.decided_at_ms = Some(decision.decided_at_ms);
+            }
+        }
+    }
+    let mut seen_proposals = BTreeSet::new();
+    base.proposals
+        .retain(|proposal| seen_proposals.insert(proposal.id.clone()));
+    let mut seen_decisions = BTreeSet::new();
+    base.decisions
+        .retain(|decision| seen_decisions.insert(decision.proposal_id.clone()));
 }
 
 fn build_proposal(
@@ -538,13 +899,15 @@ pub fn find_occurrences(
     pattern: &str,
     brisa_data_dir: Option<&Path>,
 ) -> Result<Vec<OccurrenceRef>, LearnError> {
-    Ok(search_occurrences(workspace_root, pattern, brisa_data_dir)?.0)
+    let redactor = default_redactor();
+    Ok(search_occurrences_with_redactor(workspace_root, pattern, brisa_data_dir, &redactor)?.0)
 }
 
-fn search_occurrences(
+fn search_occurrences_with_redactor(
     workspace_root: &Path,
     pattern: &str,
     brisa_data_dir: Option<&Path>,
+    redactor: &Redactor,
 ) -> Result<(Vec<OccurrenceRef>, bool), LearnError> {
     let needle = pattern.trim();
     if needle.is_empty() {
@@ -557,6 +920,7 @@ fn search_occurrences(
         workspace_root,
         brisa_data_dir,
         needle,
+        redactor,
         &mut out,
         &mut truncated,
     )?;
@@ -569,6 +933,7 @@ fn walk_workspace(
     dir: &Path,
     brisa_data_dir: Option<&Path>,
     needle: &str,
+    redactor: &Redactor,
     out: &mut Vec<OccurrenceRef>,
     truncated: &mut bool,
 ) -> Result<(), LearnError> {
@@ -609,6 +974,7 @@ fn walk_workspace(
                 &path,
                 brisa_data_dir,
                 needle,
+                redactor,
                 out,
                 truncated,
             )?;
@@ -637,12 +1003,9 @@ fn walk_workspace(
                     return Ok(());
                 }
                 out.push(OccurrenceRef {
-                    path: rel_str.clone(),
+                    path: clean_redacted_single_line(redactor, &rel_str, 512),
                     line: (idx + 1) as u32,
-                    snippet: truncate_chars(
-                        &sanitize_untrusted_text(line.trim()),
-                        MAX_SNIPPET_CHARS,
-                    ),
+                    snippet: clean_redacted_single_line(redactor, line.trim(), MAX_SNIPPET_CHARS),
                 });
             }
         }

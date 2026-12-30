@@ -41,10 +41,11 @@ pub use metrics::{
 };
 pub use monitor::LearnMonitor;
 pub use ratchet::{
-    deterministic_rule_from_comment_finding, find_occurrences, CleanupOrderProposal,
-    DeterministicRuleKind, DeterministicRuleProposal, OccurrenceRef, RatchetDecision,
-    RatchetEscalator, RatchetLevel, RatchetProposal, RatchetProposalPayload, RatchetStatus,
-    RatchetTrigger, SkillDraftProposal, MAX_CLEANUP_OCCURRENCES,
+    deterministic_rule_from_comment_finding, find_occurrences, ratchet_state_path_for,
+    CleanupOrderProposal, DeterministicRuleKind, DeterministicRuleProposal, OccurrenceRef,
+    RatchetDecision, RatchetEscalator, RatchetLevel, RatchetProposal, RatchetProposalPayload,
+    RatchetState, RatchetStatus, RatchetTrigger, SkillDraftProposal, MAX_CLEANUP_OCCURRENCES,
+    RATCHET_STATE_SCHEMA_VERSION,
 };
 pub use signature::{SignatureKey, JACCARD_THRESHOLD};
 pub use skill_parser::{load_active_skills, parse_skill_md, ActiveSkill, MAX_SKILL_BYTES};
