@@ -1,13 +1,11 @@
 //! Bucle agéntico `--plain` / `--json` *one-shot* conectado a `brisa-llm`, herramientas y sesiones (`KB-012`, `KB-013`).
 
 use crate::cli::{RunOptions, VERSION};
-use brisa_core::context::ReadLedger;
-use brisa_core::feedback::{ChangeObserver, WriteEchoLedger};
+use crate::copilot_runtime::{CopilotConfig, CopilotController};
 use brisa_core::platform::{data_dir, verify_private_permissions};
 use brisa_core::security::{Redactor, SecurityEngine, SessionNonce};
 use brisa_core::session::{now_unix_ms, SessionEvent, SessionManager, UsageLog, UsageRecord};
 use brisa_core::tools::{core_tool_specs, ToolContext, ToolExecutor, ToolInvocation};
-use brisa_core::undo::{UndoQuotaConfig, UndoStore};
 use brisa_llm::{
     build_handoff_package, AnthropicProvider, ApiKey, CacheCatalog, CanonicalMessage,
     CanonicalRequest, CompatProfile, ContentBlock, GeminiProvider, HttpPool, LlmProvider,
@@ -89,7 +87,7 @@ async fn run_async(opts: RunOptions) -> Result<(), String> {
             && std::io::stdin().is_terminal()
             && std::io::stdout().is_terminal()
         {
-            return run_interactive_tui(&workspace_root, &brisa_data_dir).await;
+            return run_interactive_tui(&opts, &workspace_root, &brisa_data_dir, redactor).await;
         }
         match opts.output_mode {
             OutputMode::Json => {
@@ -621,28 +619,45 @@ fn estimate_cost_usd(family: ProviderFamily, model: &str, u: TokenUsage) -> f64 
 }
 
 async fn run_interactive_tui(
+    opts: &RunOptions,
     workspace_root: &std::path::Path,
     brisa_data_dir: &std::path::Path,
+    mut redactor: Redactor,
 ) -> Result<(), String> {
-    let _ledger = ReadLedger::new();
-    let _undo =
-        UndoStore::for_workspace(brisa_data_dir, workspace_root, UndoQuotaConfig::default())?;
-    let echo = WriteEchoLedger::new();
-    let _observer = ChangeObserver::start(
-        workspace_root.to_path_buf(),
-        Some(brisa_data_dir.to_path_buf()),
-        echo,
-    );
+    let (family, model, base_url, api_key) = resolve_provider_config(opts)?;
+    if let Some(ref key) = api_key {
+        redactor.register_session_secret(key.expose());
+    }
+    let provider = build_provider(family, &model, base_url, api_key)?;
 
     let _guard = TerminalGuard::enter().map_err(|e| format!("terminal TUI: {e}"))?;
     let backend = CrosstermBackend::new(std::io::stdout());
     let mut terminal = Terminal::new(backend).map_err(|e| format!("ratatui: {e}"))?;
     let mut state = AppState::default();
-    let (_core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(64);
-    let (action_tx, mut action_rx) = mpsc::channel::<UiAction>(64);
+    let (core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(64);
+    let (action_tx, action_rx) = mpsc::channel::<UiAction>(64);
 
-    tokio::spawn(async move { while action_rx.recv().await.is_some() {} });
-    run_reactive_loop(&mut terminal, &mut state, &mut core_rx, &action_tx)
+    let mut controller = CopilotController::new(
+        CopilotConfig {
+            workspace_root: workspace_root.to_path_buf(),
+            brisa_data_dir: brisa_data_dir.to_path_buf(),
+            approval_mode: opts.approval_mode,
+            family,
+            model,
+            max_turns: opts.max_turns,
+            tdd_enabled: opts.tdd_enabled,
+            tdd_review_red: opts.tdd_review_red,
+        },
+        provider,
+        redactor,
+        core_tx,
+    )?;
+
+    let ctrl_handle = tokio::spawn(async move { controller.run_event_loop(action_rx).await });
+    let ui_res = run_reactive_loop(&mut terminal, &mut state, &mut core_rx, &action_tx)
         .await
-        .map_err(|e| format!("loop TUI: {e}"))
+        .map_err(|e| format!("loop TUI: {e}"));
+    let _ = action_tx.send(UiAction::Quit).await;
+    let _ = ctrl_handle.await;
+    ui_res
 }

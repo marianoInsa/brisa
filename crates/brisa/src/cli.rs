@@ -20,6 +20,8 @@ pub struct RunOptions {
     pub fork_session: Option<String>,
     pub handoff_target: Option<(ProviderFamily, Option<String>)>,
     pub list_sessions: bool,
+    pub tdd_enabled: bool,
+    pub tdd_review_red: bool,
 }
 
 impl Default for RunOptions {
@@ -36,6 +38,8 @@ impl Default for RunOptions {
             fork_session: None,
             handoff_target: None,
             list_sessions: false,
+            tdd_enabled: false,
+            tdd_review_red: false,
         }
     }
 }
@@ -76,6 +80,8 @@ pub fn print_help() {
                --fork <ID>              Bifurca una sesion local existente\n\
                --handoff <PROV[:MOD]>   Traspasa contexto a otro proveedor\n\
                --list-sessions          Lista sesiones guardadas del workspace\n\
+               --tdd                    Activa el Motor TDD estricto en Modo Copiloto\n\
+               --tdd-review-red         Exige aprobacion humana antes de sellar RED -> GREEN\n\
                --idle-probe <SEGS>      Sonda pasiva de reposo para gates CI (1..=30)"
     );
 }
@@ -94,6 +100,11 @@ where
             "--plain" => opts.output_mode = OutputMode::Plain,
             "--json" => opts.output_mode = OutputMode::Json,
             "--list-sessions" => opts.list_sessions = true,
+            "--tdd" => opts.tdd_enabled = true,
+            "--tdd-review-red" => {
+                opts.tdd_enabled = true;
+                opts.tdd_review_red = true;
+            }
             "--yolo" => opts.approval_mode = ApprovalMode::Yolo,
             "-p" | "--prompt" => {
                 let val = next_val(&mut iter, &arg)?;

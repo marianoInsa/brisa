@@ -1,11 +1,9 @@
-mod agent_loop;
-mod cli;
-
+use brisa::agent_loop;
+use brisa::cli::{parse_args, print_help, Command, VERSION};
 use brisa_a2a::{validate_delegation_depth, MAX_A2A_DEPTH};
 use brisa_core::events::MAX_EVENT_DEPTH;
 use brisa_learn::SkillScope;
 use brisa_llm::ProviderFamily;
-use cli::{parse_args, print_help, Command, VERSION};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -68,7 +66,7 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::cli::*;
+    use brisa::cli::*;
     use brisa_tui::OutputMode;
 
     #[test]
