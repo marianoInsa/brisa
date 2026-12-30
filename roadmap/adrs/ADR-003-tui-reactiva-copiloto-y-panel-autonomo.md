@@ -4,9 +4,9 @@
 |---|---|
 | **ID** | `ADR-003` |
 | **Fecha** | `2026-12-29` |
-| **Estado** | `Propuesto` |
+| **Estado** | `Aprobado` |
 | **Spike origen** | `SPIKE-03` (`KB-003`) |
-| **Aprobado por** | `Pendiente (HITL)` |
+| **Aprobado por** | `Propietario (HITL)` |
 
 ---
 
