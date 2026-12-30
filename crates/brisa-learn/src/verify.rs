@@ -161,6 +161,8 @@ fn parse_verify_from_files(
     files: &BTreeMap<String, Vec<u8>>,
 ) -> Result<VerifySkill, LearnError> {
     ensure_real_dir(skill_dir, "directorio verify")?;
+    let canonical_dir = fs::canonicalize(skill_dir)?;
+    let skill_dir = canonical_dir.as_path();
     let id = skill_dir
         .file_name()
         .and_then(|name| name.to_str())
