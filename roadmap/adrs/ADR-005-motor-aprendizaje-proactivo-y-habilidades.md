@@ -49,3 +49,12 @@ Esta decisión responde a `RF-009`..`RF-015`, `RF-021`, `RF-022`, `RNF-002`, `RN
 - **Si los falsos positivos o duplicados semánticos superan lo esperado en producción**: Ajustar la similitud léxica/normalización de `SignatureKey` o elevar los umbrales de `DP-004` sin alterar el formato `SKILL.md` ni el resto del pipeline.
 - **Si en el futuro se requiere deshabilitar toda síntesis externa por política corporativa**: Activar por defecto `learn.offline_only = true` manteniendo intactos extractor, agrupador, gestor `SKILL.md` y métricas locales.
 - **Si el ecosistema estándar de Agent Skills incorpora nuevos campos obligatorios en frontmatter**: Extender el parser YAML-subset manteniendo retrocompatibilidad con `metadata.brisa.schema = 1`.
+
+## 6. Adenda de Escalamiento Determinístico y Verificación (`ADR-010`, 2026-12-30)
+
+1. **`RatchetEscalator` de 3 niveles**: Al cruzar el umbral `DP-004` o al cerrar un fallo recurrente en `En Verificación`, `brisa-learn` prioriza la prevención en orden estricto (siempre con aprobación humana explícita `RF-013`, sin activación silenciosa):
+   - **Nivel 1 (`CleanupOrderProposal`)**: detección nativa (`OPT-009`) de ocurrencias restantes del mismo anti-patrón en el código base para generar una orden de limpieza acotada.
+   - **Nivel 2 (`DeterministicRuleProposal`)**: borrador de regla estática (*linter*, *hook* o test de contrato invariante) ejecutable con `0` tokens por turno.
+   - **Nivel 3 (`SkillDraftProposal`)**: síntesis de `SKILL.md` compacto únicamente para lecciones no mecanizables.
+2. **Ciclo completo de memoria (3 operaciones) e higiene de comentarios**: Además de `reflect` (captura post-sesión) y `ruminate` (minado retrospectivo), incorpora `/meditate` para auditoría periódica de contradicciones entre memoria y habilidades activas, poda de notas obsoletas y promoción de principios implícitos, junto con preferencia por tipos/linters frente a comentarios narrativos redundantes.
+3. **Habilidades de Verificación (`verify-*`)**: Extensión declarativa del parser `SKILL.md` (con *pinning* SHA-256 en `trusted-repos.json`) con **mapa de comportamiento particionado** en `references/features/*.md` (`README.md` + `multi-surface-journeys.md`), paso obligatorio `doctor` (frescura de build y aislamiento por *worktree*), *Proof Bar* (sin `sleep` fijos ni pruebas por `eval` interno; verificar efectos secundarios reales) y comando `/verify maintain` contra *drift*, ejecutándose siempre como subprocesos externos sin inflar el binario `brisa`.

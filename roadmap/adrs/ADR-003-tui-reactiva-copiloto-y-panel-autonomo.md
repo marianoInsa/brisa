@@ -48,3 +48,11 @@ Se adopta la **Alternativa A de `SPIKE-03`**: motor TUI basado en `ratatui` + `c
 
 - **Si la PoC supera `OPT-001` (`> 5 MB`)**: Auditar features de `ratatui` (desactivar backends/widgets no usados) con `cargo bloat`; en último extremo, sustituir solo la capa de widgets conservando el loop `tokio::select!`, `CoreEvent` y los backends `--plain`/`--json`.
 - **Evolución post-v1.0**: La separación entre estado de aplicación (`AppState`) y renderizador permite incorporar vistas paralelas adicionales en pantallas ultrapanorámicas sin romper `80x24`.
+
+## 6. Adenda de Integración Dual-Mode (`DP-021`, 2026-12-30)
+
+1. **Barra superior de 2 pestañas de modo**: `[1:COPILOTO]` y `[2:AUTÓNOMO]` (`Ctrl+P` / `Alt+1` / `Alt+2` / clic opcional), eliminando pestañas auxiliares de Skills o Cuotas para mantener simetría operativa.
+2. **Jerarquía visual invertida según el modo activo**:
+   - **En `[1:COPILOTO]`**: la colaboración en vivo con agentes (razonamiento, herramientas, composer/cola y vista HDD/Matriz bajo demanda con `Alt+H`/`Alt+M`) ocupa el protagonismo (~75–80% del viewport); el bloque de **tokens (`Ctx%`, cache, costo) y `%` de cuotas por proveedor** se muestra como sección secundaria siempre visible (franja fija compacta de 2 líneas en `80x24` o columna lateral derecha en `>= 120–140` cols).
+   - **En `[2:AUTÓNOMO]`**: el **dashboard de la fábrica de 5 etapas** (`Plan`, `Dev`, `Verify`, `Decision`, `Merged`), alertas/Zonas Protegidas y el **bloque prominente de tokens/cuotas** ocupan el protagonismo (~65–70%); la sección secundaria siempre visible (~30–35%) muestra un **feed en vivo de actividad de agentes** (comandos ejecutados y archivos leídos/editados, filtrable al worker seleccionado con `f`).
+3. **Modales/overlays bajo demanda**: el Gestor de Habilidades (`Ctrl+K`, con indicador discreto en cabecera ante propuestas pendientes) y la vista extendida de Cuotas/reset timers (`q`) operan como overlays cerrables con `Esc`.

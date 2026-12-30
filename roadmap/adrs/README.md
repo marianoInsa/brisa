@@ -1,6 +1,6 @@
-# Registro de Decisiones Arquitectónicas (`ADR-001` a `ADR-008`)
+# Registro de Decisiones Arquitectónicas (`ADR-001` a `ADR-011`)
 
-Los *Architecture Decision Records* se redactan al concluir cada Spike de `Fase 0` usando [plantilla-adr.md](../plantillas/plantilla-adr.md) y deben pasar a estado **`Aprobado`** por el propietario humano para superar el **Gate Arquitectónico**.
+Los *Architecture Decision Records* se redactan al concluir cada Spike de `Fase 0` (y evoluciones arquitectónicas aprobadas) usando [plantilla-adr.md](../plantillas/plantilla-adr.md) y deben pasar a estado **`Aprobado`** por el propietario humano para habilitar su implementación.
 
 | ID | Título tentativo | Spike Origen | Estado |
 |---|---|---|---|
@@ -12,3 +12,6 @@ Los *Architecture Decision Records* se redactan al concluir cada Spike de `Fase 
 | [`ADR-006`](ADR-006-protocolo-a2a-y-coordinacion-multiagente.md) | Protocolo A2A (Agent Card, JSON-RPC 2.0 + SSE) y coordinación multi-agente | [SPIKE-06](../spikes/SPIKE-06-protocolo-a2a-coordinacion-multiagente-y-seguridad.md) | `Aprobado` |
 | [`ADR-007`](ADR-007-seguridad-local-aprobaciones-y-a2a.md) | Modelo de seguridad local, aprobaciones, aislamiento de credenciales y seguridad A2A | [SPIKE-06](../spikes/SPIKE-06-protocolo-a2a-coordinacion-multiagente-y-seguridad.md) | `Aprobado` |
 | [`ADR-008`](ADR-008-ux-terminal-y-decisiones-mvp.md) | Convenciones UX en terminal y cierre de decisiones MVP (`DP-001..016`) | [SPIKE-07](../spikes/SPIKE-07-prototipo-ux-terminal-y-cierre-dp.md) | `Aprobado` |
+| [`ADR-009`](ADR-009-modo-copiloto-hdd-y-compuertas.md) | Motor HDD en Modo Copiloto, compuertas determinísticas y ejecución asíncrona | `Evolución Post-Gate (DP-017, DP-018, DP-020)` | `Aprobado` |
+| [`ADR-010`](ADR-010-fabrica-autonoma-verification-first-y-ratchet.md) | Fábrica autónoma *Verification-First*, *ratcheting* y turno desatendido seguro | `Evolución Post-Gate (DP-019, DP-020, DP-021)` | `Aprobado` |
+| [`ADR-011`](ADR-011-motor-tdd-estricto-anti-trampa.md) | Motor TDD estricto anti-trampa, bloqueo doble granularidad y TDD asimétrico | [SPIKE-08](../spikes/SPIKE-08-motor-tdd-estricto-anti-trampa.md) | `Aprobado` |

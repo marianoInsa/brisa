@@ -41,3 +41,14 @@ Se adopta una **arquitectura TUI modal con barra de estado persistente y atajos 
 ## 5. Plan de Reversión o Evolución
 
 Si en versiones posteriores a `v1.0` se requiere soporte de paneles divididos en terminales anchos (`>= 160` columnas), la arquitectura de vistas desacopladas permite componer `PANEL` + `COPILOTO` lado a lado como layout opcional manteniendo `80x24` como base obligatoria.
+
+## 6. Adenda UX Dual-Mode (`DP-021`, 2026-12-30)
+
+1. **Simplificación a 2 pestañas de modo**: La barra superior muestra `[1:COPILOTO]` y `[2:AUTÓNOMO]`. La transición instantánea usa `Ctrl+P`, `Alt+1`, `Alt+2` (o clic opcional). `GESTOR DE HABILIDADES` (`Ctrl+K`, con aviso discreto de propuestas pendientes en cabecera) y el detalle de `CUOTAS` (`q`) pasan a modales/overlays bajo demanda.
+2. **Jerarquía visual invertida**: `[1:COPILOTO]` prioriza la colaboración en vivo con tokens/cuotas en bloque secundario siempre visible; `[2:AUTÓNOMO]` prioriza el dashboard de 5 etapas + tokens/cuotas con un feed en vivo secundario de comandos y archivos de agentes (`f` filtra al *worker* seleccionado).
+3. **Atajos adicionales sin colisiones POSIX/ConPTY**:
+   - `Alt+H` en Copiloto: selector de perfil HDD (`Rápido`/`Estándar`/`Profundo`), fase activa y buzón `hammock-inbox`.
+   - `Alt+M` en Copiloto (`DIRECTION`): vista matricial en columnas de `05-decision-matrix.json`.
+   - `/dispatch` en Copiloto (`DESIGN`): promueve un plan aprobado (`spec_hash`) directo a la cola del Modo Autónomo.
+   - `Shift+S` en Autónomo: alterna `supervised` ↔ `auto-land` ejecutando la Compuerta *Pre-Flight*.
+   - `f` en Autónomo: alterna el feed de actividad entre toda la flota y el *worker* seleccionado.

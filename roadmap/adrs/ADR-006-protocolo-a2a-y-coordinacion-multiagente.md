@@ -41,3 +41,10 @@ La decisión responde a `RF-018`, `RF-020`, `RF-026..030`, `RNF-011`, `RNF-013`,
 
 - **Si en `Fase 6` se activan push webhooks o federación (`KB-034`)**: Extender `capabilities.pushNotifications` y añadir el módulo de suscripción webhook sin romper los métodos JSON-RPC v1.0.
 - **Si un proveedor o agente externo introduce una extensión menor de esquema A2A**: Versionar el codec en `brisa-a2a::codec` preservando compatibilidad con `protocolVersion: "1.0"`.
+
+## 6. Adenda de Roles de Fábrica, Admisión y Evidencia (`ADR-010`, 2026-12-30)
+
+1. **`FactoryRole` en `AgentCard` local**: Tipado explícito de roles (`Coordinator`, `Intake`, `Scout`, `Explorer`, `Implementer`, `Verifier`, `AdversarialReviewer`, `Cleanup`) con declaración `read_only: bool`; el rol `Coordinator` queda restringido a emitir órdenes y nunca recibe capacidad de escritura sobre código fuente. El `Coordinator` compone el flujo dinámicamente evaluando campos `schedule:` declarativos en `SKILL.md` contra `mise.json` y utiliza adaptadores de *backlog* pluggables (`sync`/`add`/`done`/`edit`).
+2. **Modo adaptativo del rol `Explorer`**: Selecciona automáticamente `Explain` (1 agente en consultas simples; *fan-out* de 2–4 ángulos paralelos + síntesis en subsistemas complejos con estructura fija *Overview / Key Concepts / How It Works / Where Things Live / Gotchas*) y modo opcional `Critique` con múltiples críticos sobre modelos distintos.
+3. **`PreWriteAdmissionGate`**: Antes de asignar *worktrees* concurrentes, verifica solapamiento de rutas y superficies compartidas entre órdenes activas, serializando automáticamente tareas dependientes para prevenir conflictos de fusión.
+4. **`EvidenceArtifact` compacto (`OPT-017`)**: Esquema estructurado acotado vinculado al `HEAD` exacto del parche para adjuntar resultados de flujos E2E, invariantes, dictamen de revisión *cross-model* y rutas locales a trazas/grabaciones sin cargar binarios ni logs completos en el contexto del Coordinador.

@@ -51,6 +51,7 @@ flowchart TD
 | [SPIKE-05](SPIKE-05-motor-aprendizaje-proactivo-y-habilidades.md) | `KB-005` | Motor de aprendizaje proactivo y gestión de habilidades | 2 días | `ADR-005` |
 | [SPIKE-06](SPIKE-06-protocolo-a2a-coordinacion-multiagente-y-seguridad.md) | `KB-006` | Protocolo A2A, coordinación multi-agente y seguridad | 2 días | `ADR-006`, `ADR-007` |
 | [SPIKE-07](SPIKE-07-prototipo-ux-terminal-y-cierre-dp.md) | `KB-007` | Prototipo UX terminal y cierre de `DP-001..016` | 2 días | `ADR-008` + cierre `DP-*` |
+| [SPIKE-08](SPIKE-08-motor-tdd-estricto-anti-trampa.md) | `KB-042` | Motor TDD estricto anti-trampa (Typestate, inline `#[cfg(test)]`, Holdout, `OPT-001..005`) | 1 día | `ADR-011` + `DP-022..024` |
 
 ---
 
