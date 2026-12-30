@@ -30,6 +30,11 @@ enum Command {
     Help,
     Run(OutputMode),
     IdleProbe(u64),
+    InternalTddSandbox {
+        ro_dirs: Vec<std::path::PathBuf>,
+        rw_dirs: Vec<std::path::PathBuf>,
+        cmd: Vec<String>,
+    },
 }
 
 fn parse_args<I>(args: I) -> Result<Command, String>
@@ -56,6 +61,46 @@ where
                     return Err("--idle-probe debe estar entre 1 y 30 segundos".to_string());
                 }
                 return Ok(Command::IdleProbe(secs));
+            }
+            "--internal-tdd-sandbox" => {
+                let mut ro_dirs = Vec::new();
+                let mut rw_dirs = Vec::new();
+                let mut cmd = Vec::new();
+                let mut saw_sep = false;
+                while let Some(next) = iter.next() {
+                    if saw_sep {
+                        cmd.push(next);
+                        continue;
+                    }
+                    match next.as_str() {
+                        "--" => saw_sep = true,
+                        "--ro" => {
+                            let d = iter
+                                .next()
+                                .ok_or_else(|| "falta ruta después de --ro".to_string())?;
+                            ro_dirs.push(std::path::PathBuf::from(d));
+                        }
+                        "--rw" => {
+                            let d = iter
+                                .next()
+                                .ok_or_else(|| "falta ruta después de --rw".to_string())?;
+                            rw_dirs.push(std::path::PathBuf::from(d));
+                        }
+                        other => {
+                            return Err(format!(
+                                "opción inválida en --internal-tdd-sandbox: {other}"
+                            ))
+                        }
+                    }
+                }
+                if !saw_sep || cmd.is_empty() {
+                    return Err("--internal-tdd-sandbox requiere '-- <comando>'".to_string());
+                }
+                return Ok(Command::InternalTddSandbox {
+                    ro_dirs,
+                    rw_dirs,
+                    cmd,
+                });
             }
             other => return Err(format!("argumento desconocido: {other}")),
         }
@@ -94,6 +139,17 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Command::IdleProbe(secs)) => run_idle_probe(secs),
+        Ok(Command::InternalTddSandbox {
+            ro_dirs,
+            rw_dirs,
+            cmd,
+        }) => match brisa_core::tdd::sandbox::exec_with_landlock(&ro_dirs, &rw_dirs, &cmd) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("error: {err}");
+                ExitCode::FAILURE
+            }
+        },
         Ok(Command::Run(mode)) => {
             // Referencia explícita a contratos base mientras avanza la fase de fundaciones.
             let _ = (
