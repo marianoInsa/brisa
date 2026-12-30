@@ -258,7 +258,10 @@ impl CopilotController {
                 | UiAction::SwitchTab(_)
                 | UiAction::OpenModal(_)
                 | UiAction::CloseModal
-                | UiAction::ToggleActivityFilter => {}
+                | UiAction::ToggleActivityFilter
+                | UiAction::SelectFlow(_)
+                | UiAction::DrillDownFlow(_)
+                | UiAction::DecideFlow { .. } => {}
             }
         }
 

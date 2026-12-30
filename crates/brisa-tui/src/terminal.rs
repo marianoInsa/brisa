@@ -59,21 +59,20 @@ impl TerminalCapabilities {
     }
 }
 
-/// Formatea un hiperenlace `OSC 8` si la terminal lo soporta.
+/// Formatea un hiperenlace `OSC 8` si la terminal lo soporta, sanitizando secuencias de control.
 pub fn format_osc8(url: &str, label: &str, caps: TerminalCapabilities) -> String {
+    let clean_url: String = url.chars().filter(|c| !c.is_control()).collect();
+    let clean_label: String = label.chars().filter(|c| !c.is_control()).collect();
     if caps.osc_links {
-        format!("\x1b]8;;{url}\x1b\\{label}\x1b]8;;\x1b\\")
+        format!("\x1b]8;;{clean_url}\x1b\\{clean_label}\x1b]8;;\x1b\\")
     } else {
-        format!("{label} ({url})")
+        format!("{clean_label} ({clean_url})")
     }
 }
 
-/// Emite una notificación discreta `OSC 9` (`RF-019`).
+/// Emite una notificación discreta `OSC 9` (`RF-019`) filtrando caracteres de control.
 pub fn write_osc9_notice<W: Write>(w: &mut W, message: &str) -> io::Result<()> {
-    let clean: String = message
-        .chars()
-        .filter(|&c| c != '\x1b' && c != '\x07')
-        .collect();
+    let clean: String = message.chars().filter(|c| !c.is_control()).collect();
     write!(w, "\x1b]9;{clean}\x07")
 }
 

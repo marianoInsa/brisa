@@ -36,6 +36,7 @@ pub fn render_ui(frame: &mut Frame, state: &AppState) {
         ActiveModal::Hdd => render_hdd_modal(frame, area, state),
         ActiveModal::DecisionMatrix => render_decision_matrix_modal(frame, area, state),
         ActiveModal::Progress => render_progress_modal(frame, area, state),
+        ActiveModal::EvidenceDetail => render_evidence_modal(frame, area, state),
     }
 }
 
@@ -212,18 +213,40 @@ fn render_copilot_view(frame: &mut Frame, area: Rect, state: &AppState) {
 }
 
 fn render_autonomous_view(frame: &mut Frame, area: Rect, state: &AppState) {
-    // Jerarquía invertida (DP-021): ~68% dashboard 5 etapas + tokens/cuotas, ~32% feed vivo.
-    let rows = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(3),      // 5 etapas de la fábrica
-            Constraint::Percentage(48), // Flujos + bloque prominente de tokens/cuotas
-            Constraint::Min(6),         // Feed vivo secundario (~32%)
-        ])
-        .split(area);
+    // Jerarquía invertida (DP-021): ~68% dashboard 5 etapas + Tarjeta Evidencia + tokens/cuotas, ~32% feed vivo.
+    let has_alert = !state.autonomous.alerts.is_empty() || state.autonomous.circuit_breaker_open;
+    let rows = if has_alert {
+        Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Length(1),      // Tira de alerta crítica prioritaria
+                Constraint::Length(3),      // 5 etapas de la fábrica
+                Constraint::Percentage(46), // Flujos + Evidencia + bloque prominente de tokens/cuotas
+                Constraint::Min(5),         // Feed vivo secundario (~32%)
+            ])
+            .split(area)
+    } else {
+        Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Length(3),      // 5 etapas de la fábrica
+                Constraint::Percentage(48), // Flujos + Evidencia + bloque prominente de tokens/cuotas
+                Constraint::Min(6),         // Feed vivo secundario (~32%)
+            ])
+            .split(area)
+    };
+
+    let (stages_rect, mid_rect, feed_rect) = if has_alert {
+        render_autonomous_alert_strip(frame, rows[0], state);
+        (rows[1], rows[2], rows[3])
+    } else {
+        (rows[0], rows[1], rows[2])
+    };
 
     let [s0, s1, s2, s3, s4] = state.autonomous.stage_counts;
-    let mode_label = if state.autonomous.auto_land {
+    let mode_label = if state.autonomous.circuit_breaker_open {
+        "CIRCUIT OPEN"
+    } else if state.autonomous.auto_land {
         "AUTO-LAND"
     } else {
         "SUPERVISED"
@@ -236,13 +259,9 @@ fn render_autonomous_view(frame: &mut Frame, area: Rect, state: &AppState) {
             .borders(Borders::ALL)
             .title(" Fabrica Verification-First (5 Etapas) "),
     );
-    frame.render_widget(stages, rows[0]);
+    frame.render_widget(stages, stages_rect);
 
-    let mid = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(62), Constraint::Percentage(38)])
-        .split(rows[1]);
-
+    let wide = area.width >= 120;
     let flow_items: Vec<ListItem> = if state.autonomous.flows.is_empty() {
         vec![ListItem::new("Sin flujos autonomos activos.")]
     } else {
@@ -274,11 +293,36 @@ fn render_autonomous_view(frame: &mut Frame, area: Rect, state: &AppState) {
             })
             .collect()
     };
-    let flows =
-        List::new(flow_items).block(Block::default().borders(Borders::ALL).title(" Flujos "));
-    frame.render_widget(flows, mid[0]);
 
-    render_quota_block(frame, mid[1], state, true);
+    if wide {
+        let mid = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Percentage(38),
+                Constraint::Percentage(34),
+                Constraint::Percentage(28),
+            ])
+            .split(mid_rect);
+        let flows =
+            List::new(flow_items).block(Block::default().borders(Borders::ALL).title(" Flujos "));
+        frame.render_widget(flows, mid[0]);
+        render_evidence_card_block(frame, mid[1], state);
+        render_quota_block(frame, mid[2], state, true);
+    } else {
+        let mid = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(62), Constraint::Percentage(38)])
+            .split(mid_rect);
+        let left_rows = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Min(3), Constraint::Length(3)])
+            .split(mid[0]);
+        let flows =
+            List::new(flow_items).block(Block::default().borders(Borders::ALL).title(" Flujos "));
+        frame.render_widget(flows, left_rows[0]);
+        render_evidence_card_block(frame, left_rows[1], state);
+        render_quota_block(frame, mid[1], state, true);
+    }
 
     let selected_worker = state
         .autonomous
@@ -295,7 +339,14 @@ fn render_autonomous_view(frame: &mut Frame, area: Rect, state: &AppState) {
         })
         .rev()
         .take(20)
-        .map(|a| ListItem::new(format!("[{}] {}: {}", a.worker, a.kind, a.summary)))
+        .map(|a| {
+            ListItem::new(format!(
+                "[{}] {}: {}",
+                strip_ctrl(&a.worker),
+                strip_ctrl(&a.kind),
+                strip_ctrl(&a.summary)
+            ))
+        })
         .collect();
     let filter_tag = if state.autonomous.filter_to_selected {
         "filtrado (f)"
@@ -307,7 +358,146 @@ fn render_autonomous_view(frame: &mut Frame, area: Rect, state: &AppState) {
             .borders(Borders::ALL)
             .title(format!(" Actividad de Agentes [{filter_tag}] ")),
     );
-    frame.render_widget(feed, rows[2]);
+    frame.render_widget(feed, feed_rect);
+}
+
+fn strip_ctrl(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).collect()
+}
+
+fn render_autonomous_alert_strip(frame: &mut Frame, area: Rect, state: &AppState) {
+    let text = if let Some(alert) = state.autonomous.alerts.first() {
+        format!(
+            " [ALERTA {}] {}: {} (Ctrl+A / Enter: Copiloto)",
+            strip_ctrl(&alert.kind),
+            strip_ctrl(&alert.flow_id),
+            strip_ctrl(&alert.message)
+        )
+    } else if let Some(ref reason) = state.autonomous.circuit_breaker_reason {
+        format!(" [CIRCUIT BREAKER] {}", strip_ctrl(reason))
+    } else {
+        " [ALERTA] Intervencion requerida".into()
+    };
+    frame.render_widget(
+        Paragraph::new(text).style(
+            Style::default()
+                .fg(Color::White)
+                .bg(Color::Red)
+                .add_modifier(Modifier::BOLD),
+        ),
+        area,
+    );
+}
+
+fn render_evidence_card_block(frame: &mut Frame, area: Rect, state: &AppState) {
+    let selected_id = state
+        .autonomous
+        .flows
+        .get(state.autonomous.selected_flow)
+        .map(|f| f.id.as_str());
+    let card = selected_id.and_then(|id| state.autonomous.evidence_cards.get(id));
+
+    let lines = if let Some(c) = card {
+        let holdout = match c.holdout_passed {
+            Some(true) => "OK",
+            Some(false) => "FAIL",
+            None => "-",
+        };
+        let mut_str = c
+            .mutation_survived
+            .map(|n| format!("Mut:{n}"))
+            .unwrap_or_else(|| "Mut:-".into());
+        let pz = if c.protected_zones.is_empty() {
+            String::new()
+        } else {
+            format!(" | ZP:{}", c.protected_zones.len())
+        };
+        vec![
+            Line::from(format!(
+                "{} @{} (+{}/-{}, {} arch, {})",
+                c.order_id,
+                c.head_sha_short,
+                c.lines_added,
+                c.lines_removed,
+                c.files_changed,
+                c.risk_zone
+            )),
+            Line::from(format!(
+                "E2E:{} Inv:{} Hold:{holdout} {mut_str}{pz} | [d] [a/r]",
+                if c.e2e_passed { "OK" } else { "FAIL" },
+                if c.invariants_passed { "OK" } else { "FAIL" },
+            )),
+        ]
+    } else {
+        vec![Line::from("Sin Tarjeta de Evidencia aun (d: detalle)")]
+    };
+
+    let widget = Paragraph::new(lines)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Tarjeta de Evidencia "),
+        )
+        .wrap(Wrap { trim: true });
+    frame.render_widget(widget, area);
+}
+
+fn render_evidence_modal(frame: &mut Frame, area: Rect, state: &AppState) {
+    let popup = centered_rect(80, 72, area);
+    frame.render_widget(Clear, popup);
+    let selected_id = state
+        .autonomous
+        .flows
+        .get(state.autonomous.selected_flow)
+        .map(|f| f.id.as_str());
+    let mut lines = Vec::new();
+    if let Some(c) = selected_id.and_then(|id| state.autonomous.evidence_cards.get(id)) {
+        lines.push(Line::from(format!(
+            "Orden: {} | HEAD: {} | Riesgo: {}",
+            c.order_id, c.head_sha_short, c.risk_zone
+        )));
+        lines.push(Line::from(format!(
+            "Impacto: +{} / -{} ({} archivo(s))",
+            c.lines_added, c.lines_removed, c.files_changed
+        )));
+        lines.push(Line::from(format!(
+            "Verificacion: E2E={} | Invariantes={} | Holdout={:?} | Mutantes sobrevivientes={:?}",
+            c.e2e_passed, c.invariants_passed, c.holdout_passed, c.mutation_survived
+        )));
+        lines.push(Line::from(format!(
+            "Dictamen cross-model: {}",
+            strip_ctrl(&c.cross_model_verdict)
+        )));
+        if !c.protected_zones.is_empty() {
+            lines.push(Line::from(format!(
+                "Zonas Protegidas: {}",
+                c.protected_zones.join(", ")
+            )));
+        }
+        if !c.trace_paths.is_empty() {
+            lines.push(Line::from("Trazas locales:"));
+            for tp in &c.trace_paths {
+                let clean: String = tp.chars().filter(|ch| !ch.is_control()).collect();
+                lines.push(Line::from(format!("  - {clean}")));
+            }
+        }
+    } else {
+        lines.push(Line::from(
+            "Sin Tarjeta de Evidencia para el flujo seleccionado.",
+        ));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(
+        "[a] Aprobar | [r] Rechazar | [Enter] Copiloto | [Esc] Cerrar",
+    ));
+    let block = Paragraph::new(lines)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Detalle de Evidencia (d) "),
+        )
+        .wrap(Wrap { trim: true });
+    frame.render_widget(block, popup);
 }
 
 fn render_quota_block(frame: &mut Frame, area: Rect, state: &AppState, prominent: bool) {
@@ -353,7 +543,10 @@ fn render_footer(frame: &mut Frame, area: Rect, state: &AppState) {
     let msg = state
         .status_banner
         .as_deref()
-        .unwrap_or("Ctrl+P/Alt+1/Alt+2: Cambiar modo | Ctrl+Space: Pausa | Ctrl+C: Salir");
+        .map(strip_ctrl)
+        .unwrap_or_else(|| {
+            "Ctrl+P/Alt+1/Alt+2: Cambiar modo | Ctrl+Space: Pausa | Ctrl+C: Salir".into()
+        });
     frame.render_widget(
         Paragraph::new(msg).style(Style::default().fg(Color::DarkGray)),
         area,

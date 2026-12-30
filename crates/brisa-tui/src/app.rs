@@ -20,7 +20,7 @@ impl ActiveTab {
     }
 }
 
-/// Modales bajo demanda (`DP-021`: Skills `Ctrl+K`, Cuotas `q`, HDD `Alt+H`, Matriz `Alt+M`, Progreso `Alt+T`).
+/// Modales bajo demanda (`DP-021`: Skills `Ctrl+K`, Cuotas `q`, HDD `Alt+H`, Matriz `Alt+M`, Progreso `Alt+T`, Evidencia `d`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ActiveModal {
     #[default]
@@ -30,6 +30,45 @@ pub enum ActiveModal {
     Hdd,
     DecisionMatrix,
     Progress,
+    EvidenceDetail,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EvidenceCardView {
+    pub order_id: String,
+    pub head_sha_short: String,
+    pub files_changed: usize,
+    pub lines_added: usize,
+    pub lines_removed: usize,
+    pub risk_zone: String,
+    pub e2e_passed: bool,
+    pub invariants_passed: bool,
+    #[serde(default)]
+    pub holdout_passed: Option<bool>,
+    #[serde(default)]
+    pub mutation_survived: Option<u32>,
+    pub cross_model_verdict: String,
+    #[serde(default)]
+    pub trace_paths: Vec<String>,
+    #[serde(default)]
+    pub protected_zones: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlertSeverity {
+    Warning,
+    Critical,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FactoryAlert {
+    pub flow_id: String,
+    #[serde(default)]
+    pub task_id: Option<String>,
+    pub kind: String,
+    pub severity: AlertSeverity,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,6 +222,23 @@ pub enum CoreEvent {
         flow_id: Option<String>,
         progress: ProgressView,
     },
+    StageCountsUpdated([usize; 5]),
+    EvidenceCardUpdated {
+        flow_id: String,
+        card: EvidenceCardView,
+    },
+    AlertRaised(FactoryAlert),
+    AlertCleared {
+        flow_id: String,
+    },
+    AutoLandStatusChanged {
+        enabled: bool,
+        reason: Option<String>,
+    },
+    CircuitBreakerUpdated {
+        open: bool,
+        reason: Option<String>,
+    },
 }
 
 /// Acciones emitidas por la TUI hacia el controlador del núcleo.
@@ -201,6 +257,9 @@ pub enum UiAction {
     CycleHddProfile,
     DispatchPlan,
     ApproveTddPrompt(bool),
+    SelectFlow(usize),
+    DrillDownFlow(String),
+    DecideFlow { flow_id: String, approve: bool },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -230,6 +289,11 @@ pub struct AutonomousState {
     pub stage_counts: [usize; 5], // Plan, Dev, Verify, Decision, Merged
     pub flows: Vec<FlowRow>,
     pub flow_progress: BTreeMap<String, ProgressView>,
+    pub evidence_cards: BTreeMap<String, EvidenceCardView>,
+    pub alerts: Vec<FactoryAlert>,
+    pub circuit_breaker_open: bool,
+    pub circuit_breaker_reason: Option<String>,
+    pub pending_osc9_alert: Option<String>,
     pub selected_flow: usize,
     pub activity_feed: Vec<ActivityItem>,
     pub filter_to_selected: bool,
@@ -365,6 +429,54 @@ impl AppState {
                     self.autonomous.flow_progress.insert(fid, progress);
                 } else {
                     self.copilot.progress = progress;
+                }
+            }
+            CoreEvent::StageCountsUpdated(counts) => {
+                self.autonomous.stage_counts = counts;
+            }
+            CoreEvent::EvidenceCardUpdated { flow_id, card } => {
+                self.autonomous.evidence_cards.insert(flow_id, card);
+            }
+            CoreEvent::AlertRaised(alert) => {
+                if alert.severity == AlertSeverity::Critical {
+                    let clean_kind: String =
+                        alert.kind.chars().filter(|c| !c.is_control()).collect();
+                    let clean_flow: String =
+                        alert.flow_id.chars().filter(|c| !c.is_control()).collect();
+                    let clean_msg: String =
+                        alert.message.chars().filter(|c| !c.is_control()).collect();
+                    self.autonomous.pending_osc9_alert =
+                        Some(format!("[{clean_kind}] {clean_flow}: {clean_msg}"));
+                }
+                if let Some(existing) = self
+                    .autonomous
+                    .alerts
+                    .iter_mut()
+                    .find(|a| a.flow_id == alert.flow_id && a.kind == alert.kind)
+                {
+                    *existing = alert;
+                } else {
+                    self.autonomous.alerts.push(alert);
+                }
+            }
+            CoreEvent::AlertCleared { flow_id } => {
+                self.autonomous.alerts.retain(|a| a.flow_id != flow_id);
+            }
+            CoreEvent::AutoLandStatusChanged { enabled, reason } => {
+                self.autonomous.auto_land = enabled;
+                if let Some(msg) = reason {
+                    self.status_banner = Some(msg);
+                }
+            }
+            CoreEvent::CircuitBreakerUpdated { open, reason } => {
+                self.autonomous.circuit_breaker_open = open;
+                self.autonomous.circuit_breaker_reason = reason.clone();
+                if open {
+                    self.autonomous.auto_land = false;
+                    let msg = reason.unwrap_or_else(|| "Circuit Breaker abierto".into());
+                    let clean: String = msg.chars().filter(|c| !c.is_control()).collect();
+                    self.autonomous.pending_osc9_alert = Some(clean.clone());
+                    self.status_banner = Some(clean);
                 }
             }
         }

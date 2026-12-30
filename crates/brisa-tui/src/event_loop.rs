@@ -123,6 +123,24 @@ pub fn handle_key_event(state: &mut AppState, key: KeyEvent) -> Option<UiAction>
                 state.dirty = true;
                 return Some(UiAction::TogglePause);
             }
+            KeyCode::Char('a') => {
+                if let Some(flow_id) = state
+                    .autonomous
+                    .alerts
+                    .first()
+                    .map(|a| a.flow_id.clone())
+                    .or_else(|| {
+                        state
+                            .autonomous
+                            .flows
+                            .get(state.autonomous.selected_flow)
+                            .map(|f| f.id.clone())
+                    })
+                {
+                    return Some(UiAction::DrillDownFlow(flow_id));
+                }
+                return None;
+            }
             _ => {}
         }
     }
@@ -278,16 +296,43 @@ pub fn handle_key_event(state: &mut AppState, key: KeyEvent) -> Option<UiAction>
                 state.dirty = true;
                 Some(UiAction::ToggleActivityFilter)
             }
-            KeyCode::Char('S') => {
-                state.autonomous.auto_land = !state.autonomous.auto_land;
-                state.dirty = true;
-                Some(UiAction::ToggleAutoLand)
-            }
+            KeyCode::Char('S') => Some(UiAction::ToggleAutoLand),
             KeyCode::Char(' ') => {
                 state.copilot.paused = !state.copilot.paused;
                 state.dirty = true;
                 Some(UiAction::TogglePause)
             }
+            KeyCode::Up | KeyCode::Char('k') => {
+                state.autonomous.selected_flow = state.autonomous.selected_flow.saturating_sub(1);
+                state.dirty = true;
+                Some(UiAction::SelectFlow(state.autonomous.selected_flow))
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                let max = state.autonomous.flows.len().saturating_sub(1);
+                if state.autonomous.selected_flow < max {
+                    state.autonomous.selected_flow += 1;
+                }
+                state.dirty = true;
+                Some(UiAction::SelectFlow(state.autonomous.selected_flow))
+            }
+            KeyCode::Enter => state
+                .autonomous
+                .flows
+                .get(state.autonomous.selected_flow)
+                .map(|f| UiAction::DrillDownFlow(f.id.clone())),
+            KeyCode::Char('d') => {
+                state.modal = ActiveModal::EvidenceDetail;
+                state.dirty = true;
+                Some(UiAction::OpenModal(ActiveModal::EvidenceDetail))
+            }
+            KeyCode::Char(c @ ('a' | 'r')) => state
+                .autonomous
+                .flows
+                .get(state.autonomous.selected_flow)
+                .map(|f| UiAction::DecideFlow {
+                    flow_id: f.id.clone(),
+                    approve: c == 'a',
+                }),
             _ => None,
         },
     }

@@ -7,9 +7,9 @@ pub mod sink;
 pub mod terminal;
 
 pub use app::{
-    ActiveModal, ActiveTab, ActivityItem, AppState, AutonomousState, CopilotState, CoreEvent,
-    DecisionMatrixView, FlowRow, HddViewState, ProgressView, ProviderQuotaView, StepView,
-    TurnMetrics, UiAction,
+    ActiveModal, ActiveTab, ActivityItem, AlertSeverity, AppState, AutonomousState, CopilotState,
+    CoreEvent, DecisionMatrixView, EvidenceCardView, FactoryAlert, FlowRow, HddViewState,
+    ProgressView, ProviderQuotaView, StepView, TurnMetrics, UiAction,
 };
 pub use event_loop::{handle_key_event, run_reactive_loop};
 pub use layout::render_ui;
