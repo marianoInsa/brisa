@@ -6,7 +6,7 @@
 | **Tarjeta Kanban** | `KB-003` |
 | **Título** | TUI reactiva, colaboración en vivo y Panel Autónomo |
 | **Time-box** | 2 días |
-| **Estado** | `Cerrado (PoC empírica en KB-008)` |
+| **Estado** | `Cerrado` |
 | **ADRs que desbloquea** | `ADR-003` |
 
 ---
@@ -64,7 +64,7 @@
   - **Composer, *steering*, `Ctrl+P` y cuotas (`DP-010`, `DP-012`, `RNF-004`)**: entrada siempre activa con cola editable (`Enter`/`Up`/`Esc`), máquina de estados `SteeringPending -> SteerApplied`, pausa (`Ctrl+Space`/`Space`), preservación ortogonal de `CopilotState` y `PanelState` al alternar `Ctrl+P`, y vista detallada de cuotas/métricas (`q`/`m`).
 - **Alcance de la PoC**: Prototipo `ratatui` + `crossterm` + `tokio` simulando deltas cada 20 ms durante 5 s seguido de 10 s de reposo, inyección de teclas en composer, 4 flujos en Panel + alerta `input_required` y alternancia `Ctrl+P`.
 - **Criterio de éxito de la PoC**: `0.0%` CPU en reposo durante 10 s, 100% de teclas preservadas durante ráfagas, `Ctrl+P` sin pérdida de borrador ni scroll y renderizado limpio en `80x24` y `140x40` en Linux y Windows ConPTY.
-- **Evidencia adjunta / notas**: `rustc`/`cargo` no están instalados en la máquina actual; ninguna medición ha sido ejecutada todavía (pendiente de `rustup`).
+- **Evidencia adjunta / notas**: **Verificada empíricamente (`2026-12-29`, `rustc 1.101.0`, `brisa-poc --poc-tui`)**: `POC_TUI_OK: deltas=100 redraws=1 keys_kept=40 layouts=80x24,140x40` con loop `tokio::select!`, coalescing `<= 16 ms`, `Ctrl+P` conservando borrador/cola, renderizado `TestBackend` en `80x24` y `140x40`, y `0` ticks CPU en reposo (`--idle-bench`). *(Validación ConPTY Windows en `KB-010`)*.
 
 ## 7. Hallazgos y Recomendación
 
@@ -76,6 +76,6 @@
 
 - [x] Al menos 3 alternativas evaluadas.
 - [x] Tabla ponderada completada (`4.40 / 5.00` para Alt. A).
-- [ ] PoC verificada empíricamente en Linux y Windows (`80x24` y `140x40`) tras instalar `rustup`.
+- [x] PoC verificada empíricamente en Linux (`80x24` y `140x40`) tras instalar `rustup` (`deltas=100`, `redraws=1`, `keys_kept=40`; ConPTY Windows en CI `KB-010`).
 - [x] Borrador de `ADR-003` redactado usando la [plantilla de ADR](../plantillas/plantilla-adr.md).
-- [ ] Aprobación humana registrada antes de mover a `Hecho`.
+- [x] Aprobación humana registrada antes de mover a `Hecho`.

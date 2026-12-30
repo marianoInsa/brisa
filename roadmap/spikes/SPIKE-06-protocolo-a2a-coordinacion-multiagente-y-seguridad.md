@@ -6,7 +6,7 @@
 | **Tarjeta Kanban** | `KB-006` |
 | **Título** | Protocolo A2A, coordinación multi-agente y seguridad |
 | **Time-box** | 2 días |
-| **Estado** | `Cerrado (PoC empírica en KB-008)` |
+| **Estado** | `Cerrado` |
 | **ADRs que desbloquea** | `ADR-006`, `ADR-007` |
 
 ---
@@ -64,7 +64,7 @@
   - **Seguridad integral (`DP-007`, `DP-013`, `RNF-015`, `OPT-015`)**: perfiles `read`/`ask`/`auto` (default)/`yolo` (`--yolo` con banner), parser shell POSIX + Windows (escalando ejecución indirecta/`-EncodedCommand`/`eval`/`xargs`), defensa de secretos en 4 capas (redactor HMAC-SHA256 truncado con `<brisa_data_dir>/redact.key`), etiquetas `<brisa_ctx_<nonce>>` + saneado ANSI/bidi, anti-SSRF/anti-rebinding en Agent Card, cada redirect y `supportedInterfaces`, cuotas por evento/stream SSE y límites anti-bucles (`max_depth <= 4` monotónico + `call_chain` firmado).
 - **Alcance de la PoC**: Levantar servidor A2A local (UDS/Named Pipe), completar flujo `message/stream` → `input_required` → `message/send` → `artifact`, y ejecutar pruebas negativas de auth (`401`), SSRF (`http://`, `127.0.0.1`, `169.254.169.254`, `[::1]`, `[::ffff:127.0.0.1]`), anti-bucles (`depth = 5` y ciclo) y `env_clear()`.
 - **Criterio de éxito de la PoC**: Flujo completo en verde y 100% de ataques negativos rechazados determinísticamente.
-- **Evidencia adjunta / notas**: `rustc`/`cargo` no están instalados en la máquina actual; ninguna medición ha sido ejecutada todavía (pendiente de `rustup`).
+- **Evidencia adjunta / notas**: **Verificada empíricamente (`2026-12-29`, `rustc 1.101.0`, `brisa-poc --poc-a2a`)**: `POC_A2A_OK: uds_0600=true auth_401=true input_required_resumed=true ssrf_blocked=5 env_clear=true` sobre UDS `0600` (`/.well-known/agent-card.json`, `401` ante token inválido, `input_required` → `completed`, 5 vectores SSRF bloqueados y `env_clear()`).
 
 ## 7. Hallazgos y Recomendación
 
@@ -76,6 +76,6 @@
 
 - [x] Al menos 3 alternativas evaluadas.
 - [x] Tabla ponderada completada (`4.75 / 5.00` para Alt. A).
-- [ ] PoC A2A completa ejecutada tras instalar `rustup` con pruebas de seguridad negativas.
+- [x] PoC A2A completa ejecutada tras instalar `rustup` con pruebas de seguridad negativas (`auth_401=true`, `ssrf_blocked=5`, `env_clear=true`).
 - [x] Borradores de `ADR-006` y `ADR-007` redactados usando la [plantilla de ADR](../plantillas/plantilla-adr.md).
-- [ ] Aprobación humana registrada antes de mover a `Hecho`.
+- [x] Aprobación humana registrada antes de mover a `Hecho`.

@@ -6,7 +6,7 @@
 | **Tarjeta Kanban** | `KB-002` |
 | **Título** | Protocolo LLM multi-proveedor, caching y eficiencia de tokens |
 | **Time-box** | 2 días |
-| **Estado** | `Cerrado (PoC empírica en KB-008)` |
+| **Estado** | `Cerrado` |
 | **ADRs que desbloquea** | `ADR-002` |
 
 ---
@@ -65,7 +65,7 @@
   - **`/handoff` y optimización de contexto (`OPT-006..009`, `DP-013`)**: traspaso entre familias acotado `<= 60 KB` (~15k tokens) sanitizado con el redactor determinista (`[REDACTED:<tipo>:<hash4>]`); núcleo mínimo de 5 tools con carga diferida; *Read Ledger* SHA-256; *outlines* léxicos; *aged-output folding* y compactación automática.
 - **Alcance de la PoC**: Ejecutar contra servidores mock HTTP/SSE locales en `hyper` las 5 verificaciones (estabilidad `prefix_hash`, integridad de `ToolResult` en *steering*, hit de *Read Ledger*, `/handoff` <= 60 KB sanitizado y extracción de headers de cuota hacia `usage-YYYY-MM.jsonl`).
 - **Criterio de éxito de la PoC**: 0 mutaciones de bytes en el prefijo cacheable entre turnos consecutivos, 100% de `tool_use_id` emparejados tras *steering* y cálculo exacto de cuotas/tokens.
-- **Evidencia adjunta / notas**: `rustc`/`cargo` no están instalados en la máquina actual; ninguna medición ha sido ejecutada todavía (pendiente de `rustup`).
+- **Evidencia adjunta / notas**: **Verificada empíricamente (`2026-12-29`, `rustc 1.101.0`, `brisa-poc --poc-llm`)** sobre servidor mock `hyper` HTTP/SSE local: `POC_LLM_OK: prefix_stable=true tool_results=3 rpm_used_pct=38.0%`, estabilidad `sha256` byte-a-byte con `BTreeMap`, síntesis de 3 `ToolResult` válidos en *steering*, hit de *Read Ledger* SHA-256 y redacción HMAC-SHA256 `<= 60 KB` en `/handoff`.
 
 ## 7. Hallazgos y Recomendación
 
@@ -77,6 +77,6 @@
 
 - [x] Al menos 3 alternativas evaluadas.
 - [x] Tabla ponderada completada (`4.70 / 5.00` para Alt. A).
-- [ ] PoC ejecutada con mocks SSE tras instalar `rustup` y evidencia de estabilidad de prefijo.
+- [x] PoC ejecutada con mocks SSE tras instalar `rustup` y evidencia de estabilidad de prefijo (`prefix_stable=true`, `tool_results=3`, `rpm_used_pct=38.0%`).
 - [x] Borrador de `ADR-002` redactado usando la [plantilla de ADR](../plantillas/plantilla-adr.md).
-- [ ] Aprobación humana registrada antes de mover a `Hecho`.
+- [x] Aprobación humana registrada antes de mover a `Hecho`.

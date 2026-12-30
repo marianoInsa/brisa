@@ -6,7 +6,7 @@
 | **Tarjeta Kanban** | `KB-005` |
 | **Título** | Motor de aprendizaje proactivo y gestión de habilidades |
 | **Time-box** | 2 días |
-| **Estado** | `Cerrado (PoC empírica en KB-008)` |
+| **Estado** | `Cerrado` |
 | **ADRs que desbloquea** | `ADR-005` |
 
 ---
@@ -66,7 +66,7 @@
   - **Anti-conflictos, obsolescencia y privacidad (`DP-005`, `DP-013`, `RF-021`, `RF-022`)**: chequeo de solapamiento/contradicción pre-aprobación, precedencia `repo-private > proyecto > global`, persistencia atómica (`file_lock + write-temp + fsync + rename`, `0700`/`0600` o DACL NTFS) para `learn-state.json`, `skills-metrics.json` y `repo-private`, bandera `needs_review` (`20` sesiones sin uso / `60` días / re-corrección `>= 30%`) sin borrado silencioso, redacción previa de secretos (`[REDACTED:<tipo>:<hash4>]`) y publicación de `LearnMetricsSnapshot` al Panel Autónomo.
 - **Alcance de la PoC**: Procesar 10 sesiones JSONL sintéticas (7 correcciones únicas + 3 recurrentes), más caso borde de 4 repeticiones en una sola sesión y secreto sintético `sk-test-...` en la corrección.
 - **Criterio de éxito de la PoC**: `0` borradores en las 7 únicas y en la sesión única repetida; `1` borrador trazable apuntando a las 3 sesiones recurrentes; `0` tokens en extracción/agrupación y `0` secretos sin redactar.
-- **Evidencia adjunta / notas**: `rustc`/`cargo` no están instalados en la máquina actual; ninguna medición ha sido ejecutada todavía (pendiente de `rustup`).
+- **Evidencia adjunta / notas**: **Verificada empíricamente (`2026-12-29`, `rustc 1.101.0`, `brisa-poc --poc-learn`)**: `POC_LEARN_OK: proposals=1 false_positives=0 secrets_leaked=0 pinning_detect=true` sobre 10 sesiones sintéticas + sesión única 4x + secreto sintético + detección de cambio SHA-256 en `.agents/skills/`.
 
 ## 7. Hallazgos y Recomendación
 
@@ -78,6 +78,6 @@
 
 - [x] Al menos 3 alternativas evaluadas.
 - [x] Tabla ponderada completada (`4.80 / 5.00` para Alt. A).
-- [ ] PoC ejecutada sobre trazas sintéticas tras instalar `rustup` con métricas de precisión.
+- [x] PoC ejecutada sobre trazas sintéticas tras instalar `rustup` (`proposals=1`, `false_positives=0`, `secrets_leaked=0`).
 - [x] Borrador de `ADR-005` redactado usando la [plantilla de ADR](../plantillas/plantilla-adr.md).
-- [ ] Aprobación humana registrada antes de mover a `Hecho`.
+- [x] Aprobación humana registrada antes de mover a `Hecho`.

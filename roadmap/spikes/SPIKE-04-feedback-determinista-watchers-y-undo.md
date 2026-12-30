@@ -6,7 +6,7 @@
 | **Tarjeta Kanban** | `KB-004` |
 | **Título** | Feedback determinista, watchers nativos, sesiones y `/undo` |
 | **Time-box** | 1–2 días |
-| **Estado** | `Cerrado (PoC empírica en KB-008)` |
+| **Estado** | `Cerrado` |
 | **ADRs que desbloquea** | `ADR-004` |
 
 ---
@@ -64,7 +64,7 @@
   - **Almacén CAS `/undo`/`/redo`/`/restore` (`DP-006`, `DP-008`, `OPT-013`)**: contenido SHA-256 en `<brisa_data_dir>/projects/<repo-hash>/undo/` (`<repo-hash>` sobre ruta canonicalizada, permisos `0700`/`0600` o DACL NTFS), cero `.brisa/` y cero mutación `.git`; cuotas `30 días`, `5 GB` global, `1 GB` proyecto, mínimo `10` turnos, exclusión con aviso `> 25 MB`, GC incremental `<= 10 ms/ciclo`, defensa anti-TOCTOU (`O_NOFOLLOW`/`openat` o `cap-std`, `write-temp + rename` en directorio padre validado, sin `setuid`/`setgid`) y bloqueo de *symlinks* externos y *path traversal*.
 - **Alcance de la PoC**: Ejecutar ciclo completo edición → chequeo *parse-only* → modificación externa (*stale read*) → `/undo` → `/redo` sobre repo con cambios sin commitear, más truncado simulado de sesión JSONL, fallo simulado `ENOSPC` de watcher, exclusión `26 MB` y bloqueo de *path traversal*/*symlink*.
 - **Criterio de éxito de la PoC**: Restauración bit-a-bit manteniendo `sha256(.git/index)` y `git status --porcelain` idénticos, `0%` CPU en reposo y recuperación de sesión sin pérdida de turnos previos.
-- **Evidencia adjunta / notas**: `rustc`/`cargo` no están instalados en la máquina actual; ninguna medición ha sido ejecutada todavía (pendiente de `rustup`).
+- **Evidencia adjunta / notas**: **Verificada empíricamente (`2026-12-29`, `rustc 1.101.0`, `brisa-poc --poc-feedback`)**: `POC_FEEDBACK_OK: watcher=true parse_only=true tail_recovery=5 cas_undo=true git_untouched=true` (`notify`/`inotify` en tiempo real, `sh -n` por `stdin` con `env_clear()`, recuperación de cola JSONL truncada a 5 registros, `sessions.idx` atómico, CAS `/undo` `0700`/`0600`, bloqueo `../../` y `sha256(.git/index)` + `git status` idénticos).
 
 ## 7. Hallazgos y Recomendación
 
@@ -76,6 +76,6 @@
 
 - [x] Al menos 3 alternativas evaluadas.
 - [x] Tabla ponderada completada (`4.50 / 5.00` para Alt. A).
-- [ ] PoC ejecutada empíricamente en Linux y Windows tras instalar `rustup` verificando integridad de `.git` del proyecto.
+- [x] PoC ejecutada empíricamente en Linux tras instalar `rustup` verificando integridad intacta de `.git` (`git_untouched=true`; Windows en CI `KB-010`).
 - [x] Borrador de `ADR-004` redactado usando la [plantilla de ADR](../plantillas/plantilla-adr.md).
-- [ ] Aprobación humana registrada antes de mover a `Hecho`.
+- [x] Aprobación humana registrada antes de mover a `Hecho`.

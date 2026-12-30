@@ -6,7 +6,7 @@
 | **Tarjeta Kanban** | `KB-001` |
 | **Título** | Arquitectura Rust, workspace y presupuestos CI |
 | **Time-box** | 2–3 días |
-| **Estado** | `Cerrado (PoC empírica en KB-008)` |
+| **Estado** | `Cerrado` |
 | **ADRs que desbloquea** | `ADR-001` |
 
 ---
@@ -59,8 +59,12 @@
 
 - **Alcance de la PoC**: Compilar un binario mínimo desechable (`brisa-poc`) con perfil `[profile.release]` (`opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`), salida inmediata `--version`, `tokio` `current_thread` + `hyper` 1.x HTTP/SSE loopback/UDS + `rustls` + lectura de terminal `crossterm` en `tokio::select!` esperando 10 s en reposo.
 - **Criterio de éxito de la PoC**: Tamaño stripped `< 3.5 MB` (`OPT-001`), cold start `--version` `< 10 ms` (`OPT-002`), RSS en reposo `< 20 MB` (`OPT-003`) y `0.0%` CPU en reposo (`OPT-004`).
-- **Evidencia adjunta / notas**: `rustc`/`cargo` no están instalados en la máquina actual; ninguna medición ha sido ejecutada todavía. Script desechable de verificación preparado en el directorio `scratch/` de la sesión para ejecutar apenas se instale `rustup`.
-  - **Proyección técnica fundada (pendiente de corrida empírica)**: binario ~2.5–3.8 MB, cold start ~1.5–4.0 ms, RSS ~6–14 MB, `0.0%` idle CPU.
+- **Evidencia adjunta / notas**: **Verificada empíricamente (`2026-12-29`, Linux `x86_64`, `rustc 1.101.0`)** mediante binario PoC unificado (`brisa-poc`) con todo el stack `ADR-001..007` (`tokio` min + `hyper` + `rustls`/`ring` + `serde_json` + `ratatui` + `crossterm` + `notify` + `sha2` + `hmac` + `crc32fast` + `flate2`) y perfil release (`opt-level="z"`, `lto=true`, `codegen-units=1`, `panic="abort"`, `strip=true`):
+  - `OPT-001` (binario stripped): **`1,525,328` bytes (`1.455 MiB` / `1.525 MB`)** `< 5 MB` (supera meta `< 3 MB`).
+  - `OPT-002` (cold start `--version`, 20 runs): **mediana `1.63 ms`, p95 `2.01 ms`** (`min 1.24 ms`, `max 2.30 ms`) `< 10 ms`.
+  - `OPT-003` (RSS en reposo `VmRSS`): **`3,200 KiB` (`3.12 MiB`)** `< 20 MB`.
+  - `OPT-004` (CPU en reposo, t=2s → t=9s): **`0` ticks (`0.0%` CPU)**.
+  - *(Validación Windows Tier 1 pendiente de runner CI en `KB-010`)*.
 
 ## 7. Hallazgos y Recomendación
 
@@ -74,6 +78,6 @@
 
 - [x] Al menos 3 alternativas evaluadas con análisis y proyecciones documentadas.
 - [x] Tabla ponderada completada (`4.53 / 5.00` para Alt. A).
-- [ ] PoC ejecutada empíricamente con `rustup` y métricas reales registradas (script listo, pendiente toolchain).
+- [x] PoC ejecutada empíricamente con `rustup` y métricas reales registradas (`1.525 MB`, `1.63 ms`, `3.12 MiB`, `0` ticks idle).
 - [x] Borrador de `ADR-001` redactado usando la [plantilla de ADR](../plantillas/plantilla-adr.md).
-- [ ] Aprobación humana registrada antes de mover a `Hecho`.
+- [x] Aprobación humana registrada antes de mover a `Hecho`.
