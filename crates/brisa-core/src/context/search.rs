@@ -124,7 +124,10 @@ fn visit_dir(
         if !meta.is_file() || meta.len() > MAX_SEARCH_FILE_BYTES {
             continue;
         }
-        if filter.is_ignored(&rel, false) || is_sensitive_path(&rel, brisa_data_dir) {
+        if filter.is_ignored(&rel, false)
+            || is_sensitive_path(&rel, brisa_data_dir)
+            || is_sensitive_path(&entry.path(), brisa_data_dir)
+        {
             continue;
         }
         let norm = normalize_rel_path(&rel);

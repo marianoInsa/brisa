@@ -10,7 +10,9 @@ use crate::platform::{
     atomic_write_private, canonical_repo_hash, ensure_private_dir, open_file_nofollow,
     resolve_within_workspace, FileLockGuard,
 };
+use crate::security::is_sensitive_path;
 use crate::session::now_unix_ms;
+use crate::tdd::glob::normalize_rel_path;
 use cas::{load_verified_blob, store_blob};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -143,6 +145,7 @@ impl UndoStore {
         workspace_root: &Path,
         rel_path: &Path,
     ) -> Result<(FileSnapshot, Option<String>), String> {
+        ensure_safe_undo_rel_path(rel_path)?;
         let resolved =
             resolve_within_workspace(workspace_root, rel_path, true).map_err(|e| e.to_string())?;
         if !resolved.exists() {
@@ -342,9 +345,7 @@ impl UndoStore {
         restored_files: &mut Vec<String>,
         warnings: &mut Vec<String>,
     ) -> Result<(), String> {
-        if rel_path == ".git" || rel_path.starts_with(".git/") || rel_path.starts_with(".git\\") {
-            return Err("rechazada restauración dentro de .git".into());
-        }
+        ensure_safe_undo_rel_path(Path::new(rel_path))?;
         let resolved = resolve_within_workspace(workspace_root, Path::new(rel_path), true)
             .map_err(|e| e.to_string())?;
         match snap {
@@ -371,4 +372,18 @@ impl UndoStore {
         }
         Ok(())
     }
+}
+
+fn ensure_safe_undo_rel_path(rel_path: &Path) -> Result<(), String> {
+    let norm = normalize_rel_path(rel_path).to_ascii_lowercase();
+    if norm == ".git" || norm.split('/').any(|seg| seg == ".git") {
+        return Err("rechazada operación /undo dentro de .git".into());
+    }
+    if is_sensitive_path(rel_path, None) {
+        return Err(format!(
+            "rechazada operación /undo sobre ruta sensible: {}",
+            rel_path.display()
+        ));
+    }
+    Ok(())
 }

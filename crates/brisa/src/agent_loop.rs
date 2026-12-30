@@ -1,17 +1,21 @@
 //! Bucle agéntico `--plain` / `--json` *one-shot* conectado a `brisa-llm`, herramientas y sesiones (`KB-012`, `KB-013`).
 
 use crate::cli::{RunOptions, VERSION};
+use brisa_core::context::ReadLedger;
+use brisa_core::feedback::{ChangeObserver, WriteEchoLedger};
 use brisa_core::platform::{data_dir, verify_private_permissions};
 use brisa_core::security::{Redactor, SecurityEngine, SessionNonce};
 use brisa_core::session::{now_unix_ms, SessionEvent, SessionManager, UsageLog, UsageRecord};
 use brisa_core::tools::{core_tool_specs, ToolContext, ToolExecutor, ToolInvocation};
+use brisa_core::undo::{UndoQuotaConfig, UndoStore};
 use brisa_llm::{
     build_handoff_package, AnthropicProvider, ApiKey, CacheCatalog, CanonicalMessage,
     CanonicalRequest, CompatProfile, ContentBlock, GeminiProvider, HttpPool, LlmProvider,
     OpenAiCompatibleProvider, OpenAiProvider, ProviderConfig, ProviderFamily, Role, StopReason,
     StreamEvent, TokenUsage, ToolSpec,
 };
-use brisa_tui::OutputMode;
+use brisa_tui::{run_reactive_loop, AppState, CoreEvent, OutputMode, TerminalGuard, UiAction};
+use ratatui::{backend::CrosstermBackend, Terminal};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{IsTerminal, Read};
@@ -81,6 +85,12 @@ async fn run_async(opts: RunOptions) -> Result<(), String> {
         && opts.fork_session.is_none()
         && opts.handoff_target.is_none()
     {
+        if opts.output_mode == OutputMode::Tui
+            && std::io::stdin().is_terminal()
+            && std::io::stdout().is_terminal()
+        {
+            return run_interactive_tui(&workspace_root, &brisa_data_dir).await;
+        }
         match opts.output_mode {
             OutputMode::Json => {
                 println!(
@@ -608,4 +618,31 @@ fn estimate_cost_usd(family: ProviderFamily, model: &str, u: TokenUsage) -> f64 
         + u.cache_write_tokens as f64 * p.cache_write_per_million_usd
         + u.output_tokens as f64 * (p.input_per_million_usd * 4.0))
         / 1_000_000.0
+}
+
+async fn run_interactive_tui(
+    workspace_root: &std::path::Path,
+    brisa_data_dir: &std::path::Path,
+) -> Result<(), String> {
+    let _ledger = ReadLedger::new();
+    let _undo =
+        UndoStore::for_workspace(brisa_data_dir, workspace_root, UndoQuotaConfig::default())?;
+    let echo = WriteEchoLedger::new();
+    let _observer = ChangeObserver::start(
+        workspace_root.to_path_buf(),
+        Some(brisa_data_dir.to_path_buf()),
+        echo,
+    );
+
+    let _guard = TerminalGuard::enter().map_err(|e| format!("terminal TUI: {e}"))?;
+    let backend = CrosstermBackend::new(std::io::stdout());
+    let mut terminal = Terminal::new(backend).map_err(|e| format!("ratatui: {e}"))?;
+    let mut state = AppState::default();
+    let (_core_tx, mut core_rx) = mpsc::channel::<CoreEvent>(64);
+    let (action_tx, mut action_rx) = mpsc::channel::<UiAction>(64);
+
+    tokio::spawn(async move { while action_rx.recv().await.is_some() {} });
+    run_reactive_loop(&mut terminal, &mut state, &mut core_rx, &action_tx)
+        .await
+        .map_err(|e| format!("loop TUI: {e}"))
 }
