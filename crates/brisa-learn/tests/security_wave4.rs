@@ -8,7 +8,9 @@ use brisa_learn::{
     SkillStore, MAX_SESSION_SCAN_BYTES,
 };
 use std::fs;
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
