@@ -1,10 +1,10 @@
 # Matriz de Trazabilidad de Requisitos — Brisa
 
-Este documento verifica la cobertura del **100%** de los identificadores definidos en [docs/REQUISITOS_Y_PRESUPUESTOS.md](../docs/REQUISITOS_Y_PRESUPUESTOS.md): `RF-001..040`, `RNF-001..015`, `OPT-001..017` y `CA-001..017`.
+Este documento verifica la cobertura del **100%** de los identificadores definidos en [docs/REQUISITOS_Y_PRESUPUESTOS.md](../docs/REQUISITOS_Y_PRESUPUESTOS.md): `RF-001..041`, `RNF-001..015`, `OPT-001..017` y `CA-001..018`.
 
 ---
 
-## 1. Requisitos Funcionales (`RF-001` a `RF-040`)
+## 1. Requisitos Funcionales (`RF-001` a `RF-041`)
 
 | ID | Prioridad | Fase | Spike(s) | Tarjeta(s) Kanban |
 |---|---|---|---|---|
@@ -48,6 +48,7 @@ Este documento verifica la cobertura del **100%** de los identificadores definid
 | `RF-038` | `P0` | Fase 2, Fase 3 | `ADR-003`, `ADR-008`, `ADR-010` | `KB-015`, `KB-023`, `KB-024`, `KB-040` |
 | `RF-039` | `P0` | Fase 1, Fase 2 | `SPIKE-08`, `ADR-011` | `KB-042`, `KB-043`, `KB-044` |
 | `RF-040` | `P0` | Fase 3 | `SPIKE-08`, `ADR-011` | `KB-045` |
+| `RF-041` | `P0` | Fase 2 | `ADR-003`, `ADR-008` | `KB-046` |
 
 ---
 
@@ -97,7 +98,7 @@ Este documento verifica la cobertura del **100%** de los identificadores definid
 
 ---
 
-## 4. Criterios de Aceptación v1.0 (`CA-001` a `CA-017`)
+## 4. Criterios de Aceptación v1.0 (`CA-001` a `CA-018`)
 
 | ID | Fase(s) de Construcción | Verificación Final | Tarjeta(s) Kanban | Evidencia Requerida |
 |---|---|---|---|---|
@@ -118,3 +119,4 @@ Este documento verifica la cobertura del **100%** de los identificadores definid
 | `CA-015` | Fase 2 | Fase 5 | `KB-039`, `KB-030`, `KB-032`, `KB-033` | Flujo HDD completo (bloqueo pre-`DEV`, Matriz, `spec_hash`, `BACKTRACK` y `/dispatch`) |
 | `CA-016` | Fase 3, Fase 4 | Fase 5 | `KB-023`, `KB-040`, `KB-041`, `KB-030`, `KB-032`, `KB-033` | Fábrica 5 etapas, *Pre-Flight* `auto-land`, Zonas Protegidas, *ratcheting* HITL y 2 pestañas `80x24+` |
 | `CA-017` | Fase 1, Fase 2, Fase 3 | Fase 5 | `KB-043`, `KB-044`, `KB-045`, `KB-030`, `KB-032`, `KB-033` | Motor TDD estricto anti-trampa (`V1`–`V7`), `#[cfg(test)]` inline, `O_NOFOLLOW`, Holdout y *Mutation-Lite* |
+| `CA-018` | Fase 2 | Fase 5 | `KB-046`, `KB-033` | Checklist vivo `update_steps` con schema fijo (`OPT-005`), bloqueo `Strict`, nudge `EndTurn`, persistencia y sincronización `FlowRow.progress_pct` |

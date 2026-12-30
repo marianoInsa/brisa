@@ -14,7 +14,7 @@
 | **En Progreso** | 0 | 2 | Disponible |
 | **En Revisión / QA** | 0 | 2 | Disponible |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
-| **Hecho (Done)** | 23 | — | `KB-001`..`KB-019`, `KB-039`, `KB-042`..`KB-044` |
+| **Hecho (Done)** | 24 | — | `KB-001`..`KB-019`, `KB-039`, `KB-042`..`KB-044`, `KB-046` |
 
 ---
 
@@ -85,6 +85,7 @@
 | **KB-042** | Ejecutar `SPIKE-08` (PoC empírica) y borrador `ADR-011`: Motor TDD estricto anti-trampa | Fase 1 | `2026-12-30` | [SPIKE-08](spikes/SPIKE-08-motor-tdd-estricto-anti-trampa.md) |
 | **KB-043** | Núcleo `brisa-core::tdd`: Typestate, bloqueo archivo/`#[cfg(test)]`, CAS `O_NOFOLLOW`, `run_tests` anti-spoofing y trampolín safe Landlock | Fase 1 | `2026-12-30` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 | **KB-044** | Integración TDD en Modo Copiloto TUI (`/tdd`, badge de fase, `/tdd strict`, `/tdd amend`) y acople con HDD `DEV`/`BACKTRACK` | Fase 2 | `2026-12-30` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
+| **KB-046** | Transparencia continua de progreso: checklist vivo `update_steps`, enforcement `Strict`/`Advisory`, persistencia y panel `80x24+` | Fase 2 | `2026-12-30` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 
 ---
 

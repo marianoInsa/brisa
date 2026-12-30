@@ -52,3 +52,4 @@ Si en versiones posteriores a `v1.0` se requiere soporte de paneles divididos en
    - `/dispatch` en Copiloto (`DESIGN`): promueve un plan aprobado (`spec_hash`) directo a la cola del Modo Autónomo.
    - `Shift+S` en Autónomo: alterna `supervised` ↔ `auto-land` ejecutando la Compuerta *Pre-Flight*.
    - `f` en Autónomo: alterna el feed de actividad entre toda la flota y el *worker* seleccionado.
+   - `Alt+T` en Copiloto y Autónomo (`KB-046`): abre el detalle del checklist vivo de progreso (`update_steps`), complementando la franja compacta `80x24` y el panel lateral `>= 120` cols.

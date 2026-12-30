@@ -6,7 +6,7 @@ Este documento formaliza la visión de alto nivel definida en [PLAN.md](../PLAN.
 
 ---
 
-## 1. Requisitos Funcionales (`RF-001` a `RF-040`)
+## 1. Requisitos Funcionales (`RF-001` a `RF-041`)
 
 ### 1.1. Pilar 1 — Colaboración en Tiempo Real (Modo Copiloto)
 | ID | Prioridad | Descripción |
@@ -19,6 +19,7 @@ Este documento formaliza la visión de alto nivel definida en [PLAN.md](../PLAN.
 | `RF-006` | `P0` | Recuperación y edición de mensajes encolados antes de su envío, junto con cancelación limpia (`Esc` / `Ctrl-C`). |
 | `RF-007` | `P0` | Pausa explícita de una ejecución en curso con estado inspeccionable por el usuario. |
 | `RF-008` | `P0` | Ajuste manual de un paso o definición específica y reanudación exacta del flujo desde ese punto. |
+| `RF-041` | `P0` | Transparencia continua de progreso mediante checklist vivo obligatorio (`update_steps`), enforcement `Strict` (Autónomo + HDD `Estándar`/`Profundo`) y `Advisory` (Copiloto `Rápido` con `/steps strict`), persistencia *append-only* y sincronización automática de `FlowRow.progress_pct`. |
 
 ### 1.2. Pilar 2 — Motor de Aprendizaje Proactivo (De Fricción a Habilidad)
 | ID | Prioridad | Descripción |
@@ -133,7 +134,7 @@ Este documento formaliza la visión de alto nivel definida en [PLAN.md](../PLAN.
 
 ---
 
-## 4. Criterios de Aceptación v1.0 (`CA-001` a `CA-017`)
+## 4. Criterios de Aceptación v1.0 (`CA-001` a `CA-018`)
 
 | ID | Criterio Verificable |
 |---|---|
@@ -154,3 +155,4 @@ Este documento formaliza la visión de alto nivel definida en [PLAN.md](../PLAN.
 | `CA-015` | Flujo HDD completo en Modo Copiloto: bloqueo físico pre-`DEV`, Matriz de Decisión validada + Crítico Adversarial, `spec_hash` vinculante, `BACKTRACK` limpio y `/dispatch` al Modo Autónomo. |
 | `CA-016` | Fábrica autónoma de 5 etapas end-to-end: Coordinador sin escritura, bloqueo de merge sin evidencia verificada, desvío obligatorio de Zonas Protegidas, *Pre-Flight* `auto-land`, *ratcheting* con HITL y conmutación 2 pestañas con jerarquía invertida en `80x24+`. |
 | `CA-017` | Motor TDD estricto validado con suite adversarial cubriendo `V1`–`V7`: bloqueo de edición directa/shell/symlink/config/inline `#[cfg(test)]`, rechazo de `CompileError`+`assert!(true)` y `0 tests`, auto-curación atómica + Circuit Breaker, preservación de prompt caching (`OPT-005`), escape hatch `/tdd amend`, Holdout invisible y *Mutation-Lite* en Fábrica Autónoma. |
+| `CA-018` | Transparencia continua de progreso verificada en E2E: checklist vivo `update_steps` con schema fijo (`OPT-005`), bloqueo pre-mutación en `Strict`, nudge acotado pre-`EndTurn`, persistencia `StepsUpdated`, visualización en `80x24+` (`Alt+T`) y sincronización automática de `FlowRow.progress_pct`. |
