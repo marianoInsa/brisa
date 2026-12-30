@@ -1,0 +1,18 @@
+[package]
+name = "brisa"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+brisa-core.workspace = true
+brisa-llm.workspace = true
+brisa-a2a.workspace = true
+brisa-learn.workspace = true
+brisa-tui.workspace = true
+tokio.workspace = true
+serde_json.workspace = true

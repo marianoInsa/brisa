@@ -6,6 +6,7 @@ members = [
   "crates/brisa-a2a",
   "crates/brisa-learn",
   "crates/brisa-tui",
+  "crates/brisa",
 ]
 
 [workspace.package]
