@@ -1,5 +1,6 @@
 //! Controlador interactivo de Modo Copiloto (`KB-016`, `KB-039`, `KB-044`).
 
+use crate::autonomous_runtime::AutonomousRuntime;
 use brisa_core::design::{
     export_design_to_repo, DesignPlanArtifact, HddPaths, HddProfile, HddWorkflow,
     SharedHddWriteGate, UseCasesArtifact,
@@ -22,7 +23,9 @@ use brisa_llm::{
     CanonicalRequest, ContentBlock, LlmProvider, ProviderFamily, Role, SteeringDisposition,
     StopReason, StreamEvent, TokenUsage, ToolSpec,
 };
-use brisa_tui::{CoreEvent, FlowRow, HddViewState, ProgressView, StepView, TurnMetrics, UiAction};
+use brisa_tui::{
+    ActiveTab, CoreEvent, HddViewState, ProgressView, StepView, TurnMetrics, UiAction,
+};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -69,6 +72,8 @@ pub struct CopilotController {
     pub queued: VecDeque<String>,
     pub paused: bool,
     pub core_tx: mpsc::Sender<CoreEvent>,
+    pub autonomous: AutonomousRuntime,
+    pub attached_flow: Option<String>,
 }
 
 impl CopilotController {
@@ -153,6 +158,9 @@ impl CopilotController {
         req.tools = tool_specs;
         req.prompt_cache_key = Some(session_id.clone());
 
+        let autonomous =
+            AutonomousRuntime::new(cfg.workspace_root.clone(), cfg.brisa_data_dir.clone())?;
+
         Ok(Self {
             workspace_root: cfg.workspace_root,
             brisa_data_dir: cfg.brisa_data_dir,
@@ -181,6 +189,8 @@ impl CopilotController {
             queued: VecDeque::new(),
             paused: false,
             core_tx,
+            autonomous,
+            attached_flow: None,
         })
     }
 
@@ -201,6 +211,24 @@ impl CopilotController {
                 if let Some(next_prompt) = self.queued.pop_front() {
                     self.emit_queue_update().await;
                     if self.handle_slash_command(&next_prompt).await? {
+                        continue;
+                    }
+                    if let Some(flow_id) = self.attached_flow.clone() {
+                        match self
+                            .autonomous
+                            .resume_flow_from_copilot(&flow_id, &next_prompt, &self.core_tx)
+                            .await
+                        {
+                            Ok(st) => {
+                                if st.is_terminal() {
+                                    self.attached_flow = None;
+                                }
+                            }
+                            Err(e) => {
+                                self.notice(&format!("error reanudando {flow_id}: {e}"))
+                                    .await;
+                            }
+                        }
                         continue;
                     }
                     let keep_going = self.run_next_prompt(next_prompt, &mut ui_rx).await?;
@@ -249,22 +277,40 @@ impl CopilotController {
                     self.set_hdd_profile(next).await;
                 }
                 UiAction::DispatchPlan => {
-                    self.dispatch_to_autonomous().await;
+                    self.dispatch_to_autonomous(None).await;
                 }
                 UiAction::ApproveTddPrompt(approved) => {
                     self.resolve_tdd_hitl(approved).await;
                 }
-                UiAction::ToggleAutoLand
-                | UiAction::SwitchTab(_)
+                UiAction::ToggleAutoLand => {
+                    self.autonomous.toggle_auto_land(&self.core_tx).await;
+                }
+                UiAction::DrillDownFlow(flow_id) => {
+                    self.attached_flow = Some(flow_id.clone());
+                    let _ = self
+                        .core_tx
+                        .send(CoreEvent::TabChanged(ActiveTab::Copilot))
+                        .await;
+                    self.notice(&format!(
+                        "Copiloto enganchado al flujo {flow_id} (escribe respuesta o /return para volver)."
+                    ))
+                    .await;
+                }
+                UiAction::DecideFlow { flow_id, approve } => {
+                    let _ = self
+                        .autonomous
+                        .decide_flow(&flow_id, approve, &self.core_tx)
+                        .await;
+                }
+                UiAction::SwitchTab(_)
                 | UiAction::OpenModal(_)
                 | UiAction::CloseModal
                 | UiAction::ToggleActivityFilter
-                | UiAction::SelectFlow(_)
-                | UiAction::DrillDownFlow(_)
-                | UiAction::DecideFlow { .. } => {}
+                | UiAction::SelectFlow(_) => {}
             }
         }
 
+        self.autonomous.shutdown().await;
         self.executor.shutdown().await;
         Ok(())
     }
@@ -388,7 +434,21 @@ impl CopilotController {
                 }
             }
             "/dispatch" => {
-                self.dispatch_to_autonomous().await;
+                let arg = if rest.is_empty() {
+                    None
+                } else {
+                    Some(rest.to_string())
+                };
+                self.dispatch_to_autonomous(arg).await;
+            }
+            "/return" => {
+                self.attached_flow = None;
+                let _ = self
+                    .core_tx
+                    .send(CoreEvent::TabChanged(ActiveTab::Autonomous))
+                    .await;
+                self.notice("Retorno al Panel Autonomo sin perdida de contexto.")
+                    .await;
             }
             "/tdd" => {
                 self.handle_tdd_slash(rest).await;
@@ -1121,24 +1181,61 @@ impl CopilotController {
         }
     }
 
-    async fn dispatch_to_autonomous(&self) {
-        let hash = self.hdd.spec_hash.as_deref().unwrap_or("fast");
-        let flow_id = format!("COP-{}", &hash[..hash.len().min(6)]);
-        let sum = self.progress.summary();
-        let _ = self
-            .core_tx
-            .send(CoreEvent::FlowUpdate(FlowRow {
-                id: flow_id.clone(),
-                worker: "copilot-dispatch".into(),
-                stage: "Plan".into(),
-                progress_pct: sum.progress_pct,
-                ctx_pct: 0,
-                alert: None,
-            }))
-            .await;
-        self.emit_progress_update(Some(flow_id)).await;
-        self.notice("Plan promovido al Panel Autonomo (/dispatch).")
-            .await;
+    async fn dispatch_to_autonomous(&mut self, custom_prompt: Option<String>) {
+        let chk = self.progress.snapshot();
+        let sum = chk.summary();
+        let progress = ProgressView {
+            revision: sum.revision,
+            total: sum.total,
+            done: sum.done,
+            progress_pct: sum.progress_pct,
+            active_title: sum.active_title,
+            steps: chk
+                .steps
+                .into_iter()
+                .map(|s| StepView {
+                    id: s.id,
+                    title: s.title,
+                    status: match s.status {
+                        StepStatus::Pending => "pending",
+                        StepStatus::InProgress => "in_progress",
+                        StepStatus::Done => "done",
+                        StepStatus::Blocked => "blocked",
+                        StepStatus::Skipped => "skipped",
+                    }
+                    .to_string(),
+                    note: s.note,
+                })
+                .collect(),
+        };
+        let prompt = custom_prompt.unwrap_or_else(|| {
+            format!(
+                "Ejecutar plan HDD spec={}",
+                self.hdd.spec_hash.as_deref().unwrap_or("fast")
+            )
+        });
+        match self
+            .autonomous
+            .dispatch_plan(
+                &prompt,
+                self.hdd.spec_hash.as_deref(),
+                vec!["src/lib.rs".into()],
+                &prompt,
+                &progress,
+                &self.core_tx,
+            )
+            .await
+        {
+            Ok(order_id) => {
+                self.notice(&format!(
+                    "Plan promovido al Panel Autonomo (/dispatch -> {order_id})."
+                ))
+                .await;
+            }
+            Err(e) => {
+                self.notice(&format!("error /dispatch: {e}")).await;
+            }
+        }
     }
 
     async fn emit_progress_update(&self, flow_id: Option<String>) {
