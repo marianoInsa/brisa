@@ -32,7 +32,7 @@ impl TempDirGuard {
                 .unwrap()
                 .as_nanos()
         ));
-        fs::create_dir_all(&p).unwrap();
+        brisa_core::platform::ensure_private_dir(&p).unwrap();
         Self(p)
     }
 }
