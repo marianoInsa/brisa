@@ -1,9 +1,41 @@
-//! Capa multi-proveedor LLM, caching determinista y cuotas pasivas (`ADR-002`).
+//! Capa multi-proveedor LLM, caching determinista, cuotas pasivas y `/handoff` (`ADR-002`).
+
+pub mod caching;
+pub mod canonical;
+pub mod deterministic;
+pub mod handoff;
+pub mod providers;
+pub mod quota;
+pub mod routing;
+pub mod sse;
+pub mod transport;
 
 use serde::{Deserialize, Serialize};
+use std::fmt;
+
+pub use caching::{should_warm_cache, CacheCatalog, CachePricing, CacheStrategy};
+pub use canonical::{
+    synthesize_steering_tool_results, CanonicalMessage, CanonicalRequest, ContentBlock,
+    ReasoningEffort, Role, SteeringDisposition, StopReason, StreamEvent, TokenUsage, ToolSpec,
+};
+pub use deterministic::{canonicalize_json, prefix_sha256_hex, to_deterministic_json};
+pub use handoff::{build_handoff_package, HandoffPackage, HANDOFF_MAX_BYTES};
+pub use providers::{
+    anthropic::AnthropicProvider,
+    gemini::GeminiProvider,
+    openai::OpenAiProvider,
+    openai_compat::{CompatProfile, OpenAiCompatibleProvider},
+    BoxFuture, LlmProvider, ProviderConfig, ProviderTurnMeta,
+};
+pub use quota::{extract_quota_snapshot, parse_retry_after_secs, QuotaAlertLevel};
+pub use routing::{
+    AgentRole, CrossModelSelector, FailureTracker, ModelSlot, RoleModelRouting, RoleRoutePolicy,
+};
+pub use sse::{SseEvent, SseParser, MAX_SSE_EVENT_BYTES};
+pub use transport::{ApiKey, CancellationController, CancellationSignal, HttpPool, RetryPolicy};
 
 /// Familias de proveedores LLM soportadas en v1.0 (`DP-015`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderFamily {
     Anthropic,
@@ -31,31 +63,32 @@ pub struct ProviderQuotaSnapshot {
     pub source: QuotaSource,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::BTreeMap;
+/// Errores tipados de la capa LLM sin exponer credenciales (`RNF-010`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum LlmError {
+    InvalidConfig(String),
+    Serialization(String),
+    Transport(String),
+    Stream(String),
+    HttpStatus {
+        status: u16,
+        quota: Option<ProviderQuotaSnapshot>,
+        message: String,
+    },
+}
 
-    #[test]
-    fn deterministic_json_key_order() {
-        let mut map = BTreeMap::new();
-        map.insert("z_key", 1);
-        map.insert("a_key", 2);
-        let serialized = serde_json::to_string(&map).expect("serialize");
-        assert_eq!(serialized, r#"{"a_key":2,"z_key":1}"#);
-    }
-
-    #[test]
-    fn serializes_quota_snapshot() {
-        let snap = ProviderQuotaSnapshot {
-            provider_id: "anthropic".to_string(),
-            rpm_pct: Some(38.0),
-            tpm_pct: Some(20.0),
-            reset_at: Some(1_735_520_000),
-            source: QuotaSource::HttpHeaders,
-        };
-        let json = serde_json::to_string(&snap).expect("serialize");
-        assert!(json.contains("\"provider_id\":\"anthropic\""));
-        assert!(json.contains("\"source\":\"http_headers\""));
+impl fmt::Display for LlmError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidConfig(msg) => write!(f, "configuración LLM inválida: {msg}"),
+            Self::Serialization(msg) => write!(f, "error de serialización JSON: {msg}"),
+            Self::Transport(msg) => write!(f, "error de transporte HTTP/TLS: {msg}"),
+            Self::Stream(msg) => write!(f, "error en stream SSE: {msg}"),
+            Self::HttpStatus {
+                status, message, ..
+            } => write!(f, "respuesta HTTP {status}: {message}"),
+        }
     }
 }
+
+impl std::error::Error for LlmError {}
