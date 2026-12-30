@@ -5,6 +5,7 @@ pub mod design;
 pub mod events;
 pub mod feedback;
 pub mod platform;
+pub mod progress;
 pub mod security;
 pub mod session;
 pub mod tdd;

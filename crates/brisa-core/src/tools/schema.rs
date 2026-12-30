@@ -10,7 +10,7 @@ pub struct CoreToolSpec {
     pub input_schema: Value,
 }
 
-/// Devuelve la lista fija de 6 herramientas núcleo en orden estable (`OPT-005`, `OPT-006`).
+/// Devuelve la lista fija de 7 herramientas núcleo en orden estable (`OPT-005`, `OPT-006`).
 pub fn core_tool_specs() -> Vec<CoreToolSpec> {
     vec![
         CoreToolSpec {
@@ -94,6 +94,31 @@ pub fn core_tool_specs() -> Vec<CoreToolSpec> {
                     "args": { "type": "array", "items": { "type": "string" } },
                     "cwd": { "type": "string" }
                 },
+                "additionalProperties": false
+            }),
+        },
+        CoreToolSpec {
+            name: "update_steps".into(),
+            description: "Actualiza la lista viva de pasos del plan de trabajo para transparencia continua en terminal (`RF-041`).".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": { "type": "string" },
+                                "title": { "type": "string" },
+                                "status": { "type": "string", "enum": ["pending", "in_progress", "done", "blocked", "skipped"] },
+                                "note": { "type": "string" }
+                            },
+                            "required": ["title", "status"],
+                            "additionalProperties": false
+                        }
+                    }
+                },
+                "required": ["steps"],
                 "additionalProperties": false
             }),
         },

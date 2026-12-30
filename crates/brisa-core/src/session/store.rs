@@ -54,6 +54,12 @@ pub enum SessionEvent {
         phase: String,
         cycle: u32,
     },
+    StepsUpdated {
+        flow_id: Option<String>,
+        revision: u64,
+        progress_pct: u8,
+        steps: Vec<crate::progress::ProgressStep>,
+    },
     RecoveryTruncated {
         truncated_bytes: u64,
     },

@@ -5,6 +5,7 @@ use super::exec_tools::{
 };
 use super::fs_tools::{edit_file_tool, read_file_tool, write_file_tool};
 use super::ToolContext;
+use crate::progress::ProgressChecklist;
 use crate::tdd::TestRunVerdict;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -322,6 +323,33 @@ impl ToolExecutor {
             "run_tests" => {
                 let (res, _) = self.execute_run_tests(inv, &[], &[]).await;
                 return res;
+            }
+            "update_steps" => {
+                if let Some(ref tracker) = self.ctx.progress {
+                    tracker
+                        .apply_input(&inv.input, &self.ctx.redactor)
+                        .map(|(sum, _)| {
+                            let active = sum.active_title.as_deref().unwrap_or("-");
+                            format!(
+                                "[steps rev={} {}/{} ({}%) active={active}]",
+                                sum.revision, sum.done, sum.total, sum.progress_pct
+                            )
+                        })
+                } else {
+                    ProgressChecklist::parse_tool_input(&inv.input).and_then(|steps| {
+                        let mut chk = ProgressChecklist::default();
+                        chk.replace_steps(steps).map(|sum| {
+                            let active = self
+                                .ctx
+                                .redactor
+                                .redact(sum.active_title.as_deref().unwrap_or("-"));
+                            format!(
+                                "[steps rev={} {}/{} ({}%) active={active}]",
+                                sum.revision, sum.done, sum.total, sum.progress_pct
+                            )
+                        })
+                    })
+                }
             }
             other => Err(format!("herramienta desconocida: {other}")),
         };

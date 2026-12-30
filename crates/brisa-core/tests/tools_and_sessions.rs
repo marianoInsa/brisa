@@ -43,8 +43,9 @@ async fn parallel_reads_preserve_deterministic_order_and_redact_outputs() {
     let sec = SecurityEngine::new(ApprovalMode::Auto, ws.0.clone(), None);
     let exec = ToolExecutor::new(ToolContext::new(sec, redactor));
 
-    assert_eq!(core_tool_specs().len(), 6);
+    assert_eq!(core_tool_specs().len(), 7);
     assert!(core_tool_specs().iter().any(|t| t.name == "run_tests"));
+    assert!(core_tool_specs().iter().any(|t| t.name == "update_steps"));
 
     let batch = vec![
         ToolInvocation {
