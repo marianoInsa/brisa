@@ -50,3 +50,11 @@ jobs:
       - name: Verify OPT-001..004 budgets
         # En Windows CI compartido se toleran 25 ms por overhead de CreateProcess en el runner.
         run: bun run scripts/check-budgets.ts "${{ matrix.bin }}" --max-cold-start-ms "${{ matrix.cold_start_ms }}"
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: check advisories licenses bans sources

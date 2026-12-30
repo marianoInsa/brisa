@@ -9,10 +9,10 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 3 | 4 | Disponible (`KB-012`, `KB-013`, `KB-014`) |
+| **Ready / Refinado** | 0 | 4 | *(Vacío)* |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
 | **En Progreso** | 0 | 2 | Disponible |
-| **En Revisión / QA** | 0 | 2 | Disponible |
+| **En Revisión / QA** | 3 | 2 | `KB-014`, `KB-012`, `KB-013` *(cierre Fase 1 pendiente HITL)* |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
 | **Hecho (Done)** | 13 | — | `KB-001`..`KB-011`, `KB-042`, `KB-043` |
 
@@ -22,9 +22,7 @@
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-012** | Núcleo mínimo de herramientas, concurrencia paralela de lecturas y modo `--plain`/one-shot | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
-| **KB-013** | Sesiones persistentes *append-only* (`resume`/`fork`/`handoff`), crash recovery y `usage.jsonl` | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
-| **KB-014** | Motor de seguridad base: modos de aprobación, aislamiento de API keys y anti-injection | Fase 1 | `Seguridad / Privacidad` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| — | *(Vacío)* | — | — | — |
 
 ---
 
@@ -44,11 +42,13 @@
 
 ---
 
-## En Revisión / QA (WIP: 0/2)
+## En Revisión / QA (WIP: 3/2 — Cierre Fase 1 para aprobación HITL)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| — | *(Vacío)* | — | — | — |
+| **KB-014** | Motor de seguridad base: modos de aprobación, aislamiento de API keys y anti-injection | Fase 1 | `Seguridad / Privacidad` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| **KB-012** | Núcleo mínimo de herramientas, concurrencia paralela de lecturas y modo `--plain`/one-shot | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| **KB-013** | Sesiones persistentes *append-only* (`resume`/`fork`/`handoff`), crash recovery y `usage.jsonl` | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 
 ---
 
