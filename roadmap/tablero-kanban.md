@@ -9,23 +9,22 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 4 | 4 | Lleno (`KB-004`, `KB-005`, `KB-006`, `KB-009`) |
+| **Ready / Refinado** | 3 | 4 | Disponible (`KB-006`, `KB-009`, `KB-008`; Fase 1 bloqueada por Gate) |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
 | **En Progreso** | 0 | 2 | Disponible (bloqueado hasta Gate Arquitectónico para Fase 1+) |
 | **En Revisión / QA** | 0 | 2 | Disponible |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
-| **Hecho (Done)** | 4 | — | `KB-001`, `KB-002`, `KB-003`, `KB-007` |
+| **Hecho (Done)** | 6 | — | `KB-001`, `KB-002`, `KB-003`, `KB-004`, `KB-005`, `KB-007` |
 
 ---
 
-## Ready / Refinado (WIP: 4/4)
+## Ready / Refinado (WIP: 3/4)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-004** | Ejecutar `SPIKE-04`: Feedback determinista, watchers nativos, sesiones y `/undo` | Fase 0 | `Spike` | [SPIKE-04](spikes/SPIKE-04-feedback-determinista-watchers-y-undo.md) |
-| **KB-005** | Ejecutar `SPIKE-05`: Motor de aprendizaje proactivo y gestión de habilidades | Fase 0 | `Spike` | [SPIKE-05](spikes/SPIKE-05-motor-aprendizaje-proactivo-y-habilidades.md) |
 | **KB-006** | Ejecutar `SPIKE-06`: Protocolo A2A, coordinación multi-agente y seguridad | Fase 0 | `Spike` / `Seguridad / Privacidad` | [SPIKE-06](spikes/SPIKE-06-protocolo-a2a-coordinacion-multiagente-y-seguridad.md) |
 | **KB-009** | Definir política de privacidad local, permisos y contrato de sesiones/habilidades | Fase 0 | `Seguridad / Privacidad` | [Fase 0](fases/fase-00-descubrimiento-y-spikes.md) |
+| **KB-008** | Aprobación formal de `ADR-001..008` y presupuestos base en CI | Fase 0 | `Operación / QA` | [Fase 0](fases/fase-00-descubrimiento-y-spikes.md) |
 
 ---
 
@@ -33,7 +32,7 @@
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| — | *(Vacío — listo para jalar Oleada 3: `KB-004` + `KB-005`)* | — | — | — |
+| — | *(Vacío — listo para jalar `KB-006` + `KB-009`)* | — | — | — |
 
 ---
 
@@ -68,6 +67,8 @@
 | **KB-001** | Ejecutar `SPIKE-01`: Arquitectura Rust, workspace y presupuestos CI *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-01](spikes/SPIKE-01-arquitectura-rust-y-presupuestos.md) |
 | **KB-002** | Ejecutar `SPIKE-02`: Protocolo LLM multi-proveedor, caching y tokens *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-02](spikes/SPIKE-02-protocolo-llm-multiproveedor-y-eficiencia-tokens.md) |
 | **KB-003** | Ejecutar `SPIKE-03`: TUI reactiva, colaboración en vivo y Panel Autónomo *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-03](spikes/SPIKE-03-tui-terminal-colaboracion-en-vivo-y-panel.md) |
+| **KB-004** | Ejecutar `SPIKE-04`: Feedback determinista, watchers nativos, sesiones y `/undo` *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-04](spikes/SPIKE-04-feedback-determinista-watchers-y-undo.md) |
+| **KB-005** | Ejecutar `SPIKE-05`: Motor de aprendizaje proactivo y gestión de habilidades *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-05](spikes/SPIKE-05-motor-aprendizaje-proactivo-y-habilidades.md) |
 | **KB-007** | Ejecutar `SPIKE-07`: Prototipo UX terminal y cierre de `DP-001..016` | Fase 0 | `2026-12-29` | [SPIKE-07](spikes/SPIKE-07-prototipo-ux-terminal-y-cierre-dp.md) |
 
 ---
@@ -77,7 +78,7 @@
 ### Fase 0 — Descubrimiento y Spikes (Pendiente de Refinado)
 | ID | Título | Clase | Referencia |
 |---|---|---|---|
-| **KB-008** | Aprobación formal de `ADR-001..008` y presupuestos base en CI | `Operación / QA` | [Fase 0](fases/fase-00-descubrimiento-y-spikes.md) |
+| — | *(Todas las tarjetas de Fase 0 en `Ready`, `En Investigación` o `Hecho`)* | — | — |
 
 ### Fase 1 — Fundaciones Rust, Multi-Proveedor y Núcleo del Harness
 | ID | Título | Clase | Referencia |

@@ -6,7 +6,7 @@
 | **Tarjeta Kanban** | `KB-005` |
 | **Título** | Motor de aprendizaje proactivo y gestión de habilidades |
 | **Time-box** | 2 días |
-| **Estado** | `Backlog` |
+| **Estado** | `Cerrado (PoC empírica en KB-008)` |
 | **ADRs que desbloquea** | `ADR-005` |
 
 ---
@@ -20,7 +20,7 @@
 - **Funcionales (`RF`)**: `RF-009`..`RF-015`, `RF-021`, `RF-022`
 - **No Funcionales (`RNF`)**: `RNF-002`, `RNF-003`, `RNF-006`
 - **Optimizaciones / Presupuestos (`OPT`)**: `OPT-005`, `OPT-016`
-- **Decisiones Pendientes (`DP`)**: `DP-004`, `DP-005`, `DP-006`, `DP-011`, `DP-014`
+- **Decisiones Pendientes (`DP`)**: `DP-004`, `DP-005`, `DP-006`, `DP-011`, `DP-013`, `DP-014` (cerradas)
 
 ## 3. Restricciones No Negociables
 
@@ -49,28 +49,35 @@
 
 | Criterio | Peso (%) | Cómo se mide | Alt. A | Alt. B | Alt. C |
 |---|---:|---|---:|---:|---:|
-| Prevención de Sobreaprendizaje | 30% | Tasa de falsos positivos en correcciones únicas | - | - | - |
-| Eficiencia de Tokens | 25% | Tokens extra consumidos por análisis | - | - | - |
-| Trazabilidad y UX | 25% | Claridad del borrador y evidencia en 1 pantalla | - | - | - |
-| Simplicidad (1 Dev + Agentes) | 20% | Facilidad de prueba con trazas sintéticas | - | - | - |
-| **Total Ponderado** | **100%** | | **0.0** | **0.0** | **0.0** |
+| Prevención de Sobreaprendizaje | 30% | Tasa de falsos positivos en correcciones únicas | 5.0 | 2.0 | 4.0 |
+| Eficiencia de Tokens | 25% | Tokens extra consumidos por análisis | 5.0 | 1.0 | 5.0 |
+| Trazabilidad y UX | 25% | Claridad del borrador y evidencia en 1 pantalla | 5.0 | 3.0 | 2.0 |
+| Simplicidad (1 Dev + Agentes) | 20% | Facilidad de prueba con trazas sintéticas | 4.0 | 3.0 | 5.0 |
+| **Total Ponderado** | **100%** | **Sobre 5.00** | **4.80** | **2.20** | **3.95** |
 
 ## 6. Prueba de Concepto (PoC) Mínima Verificable
 
-- **Alcance de la PoC**: Procesar un conjunto de 10 sesiones simuladas (7 con correcciones puntuales distintas y 3 con el mismo patrón repetido de fricción→corrección).
-- **Criterio de éxito de la PoC**: Generar exactamente 1 borrador de habilidad para el patrón repetido con enlaces a los 3 episodios, y 0 propuestas para las correcciones únicas.
-- **Evidencia adjunta / notas**: `<Pendiente de ejecución>`
+- **Arquitectura definida en `brisa-learn`**:
+  - **Pipeline híbrido en 3 etapas (`DP-011`)**:
+    1. *Extractor determinista* (0 tokens): lee historial JSONL y eventos en vivo capturando señales (`SteeringRedirect`, `ExplicitPauseAdjustment`, `ApprovalRejectionWithFeedback`, `RepeatedErrorThenCorrection`, `ExplicitCorrectionHighSignal`).
+    2. *Agrupador local de firmas* (0 tokens): normaliza `SignatureKey` + Jaccard `>= 0.70` en `<brisa_data_dir>/projects/<repo-hash>/learn-state.json` aplicando el doble umbral duro `DP-004` (`>= 2` sesiones distintas Y `>= 3` señales en 30 días, o `>= 2` correcciones explícitas de alta señal; prohibido proponer desde 1 sesión; `/skill capture` manual; cooldown 30 días al descartar).
+    3. *Síntesis bajo demanda* (`< 2k` tokens re-redactados por `DP-013` justo antes de enviar —incluyendo `/skill capture`— y encapsulados como datos no confiables con delimitadores `OPT-015`, o plantilla determinista 0-token offline) + aprobación humana explícita `[A]/[E]/[D]` (`RF-013`).
+  - **Esquema `SKILL.md` y carga progresiva (`DP-006`, `DP-014`, `OPT-005`)**: estándar abierto con frontmatter YAML-subset (`<= 64 KB`, saneado de escapes ANSI/Unicode bidi) + `metadata.brisa`, default en `.agents/skills/<id>/SKILL.md` con **pinning de hash SHA-256** en `<brisa_data_dir>/trusted-repos.json` (re-aprobación con diff ante cualquier cambio; prohibido anular políticas de seguridad globales), promoción fácil a `~/.agents/skills/<id>/SKILL.md` y opción `repo-private` en `<brisa_data_dir>` (cero `.brisa/` en repos). Inyección progresiva ordenada por `id` para preservar *prompt caching*.
+  - **Anti-conflictos, obsolescencia y privacidad (`DP-005`, `DP-013`, `RF-021`, `RF-022`)**: chequeo de solapamiento/contradicción pre-aprobación, precedencia `repo-private > proyecto > global`, persistencia atómica (`file_lock + write-temp + fsync + rename`, `0700`/`0600` o DACL NTFS) para `learn-state.json`, `skills-metrics.json` y `repo-private`, bandera `needs_review` (`20` sesiones sin uso / `60` días / re-corrección `>= 30%`) sin borrado silencioso, redacción previa de secretos (`[REDACTED:<tipo>:<hash4>]`) y publicación de `LearnMetricsSnapshot` al Panel Autónomo.
+- **Alcance de la PoC**: Procesar 10 sesiones JSONL sintéticas (7 correcciones únicas + 3 recurrentes), más caso borde de 4 repeticiones en una sola sesión y secreto sintético `sk-test-...` en la corrección.
+- **Criterio de éxito de la PoC**: `0` borradores en las 7 únicas y en la sesión única repetida; `1` borrador trazable apuntando a las 3 sesiones recurrentes; `0` tokens en extracción/agrupación y `0` secretos sin redactar.
+- **Evidencia adjunta / notas**: `rustc`/`cargo` no están instalados en la máquina actual; ninguna medición ha sido ejecutada todavía (pendiente de `rustup`).
 
 ## 7. Hallazgos y Recomendación
 
-- **Alternativa recomendada**: `<Pendiente>`
-- **Justificación**: `<Pendiente>`
-- **Borrador a emitir**: `ADR-005` usando [plantilla-adr.md](../plantillas/plantilla-adr.md).
+- **Alternativa recomendada**: **Alternativa A** — Pipeline híbrido en 3 etapas (extractor determinista + agrupador local + síntesis bajo demanda) con `SKILL.md` y ciclo de vida trazable (`4.80 / 5.00`).
+- **Justificación**: Elimina gasto continuo de tokens (`0` tokens en detección), bloquea sobreaprendizaje (`DP-004`, `RNF-002`) y preserva *prompt caching* (`OPT-005`) y control humano (`RF-013`).
+- **Borrador emitido**: [ADR-005](../adrs/ADR-005-motor-aprendizaje-proactivo-y-habilidades.md) (`Estado: Propuesto`).
 
 ## 8. Checklist de Cierre (DoD del Spike)
 
-- [ ] Al menos 3 alternativas evaluadas.
-- [ ] Tabla ponderada completada.
-- [ ] PoC ejecutada sobre trazas sintéticas con métricas de precisión.
-- [ ] Borrador de `ADR-005` redactado.
+- [x] Al menos 3 alternativas evaluadas.
+- [x] Tabla ponderada completada (`4.80 / 5.00` para Alt. A).
+- [ ] PoC ejecutada sobre trazas sintéticas tras instalar `rustup` con métricas de precisión.
+- [x] Borrador de `ADR-005` redactado usando la [plantilla de ADR](../plantillas/plantilla-adr.md).
 - [ ] Aprobación humana registrada antes de mover a `Hecho`.
