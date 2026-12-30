@@ -2,6 +2,10 @@
 resolver = "2"
 members = [
   "crates/brisa-core",
+  "crates/brisa-llm",
+  "crates/brisa-a2a",
+  "crates/brisa-learn",
+  "crates/brisa-tui",
 ]
 
 [workspace.package]
@@ -17,6 +21,10 @@ serde_json = { version = "1", default-features = false, features = ["std"] }
 sha2 = { version = "0.10", default-features = false, features = ["std"] }
 
 brisa-core = { path = "crates/brisa-core" }
+brisa-llm = { path = "crates/brisa-llm" }
+brisa-a2a = { path = "crates/brisa-a2a" }
+brisa-learn = { path = "crates/brisa-learn" }
+brisa-tui = { path = "crates/brisa-tui" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
