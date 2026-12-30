@@ -1,7 +1,8 @@
 use brisa_tui::{
-    handle_key_event, render_ui, ActiveModal, ActiveTab, ActivityItem, AppState, CoreEvent,
-    DecisionMatrixView, FlowRow, HddViewState, ProgressView, ProviderQuotaView, StepView,
-    TurnMetrics, UiAction,
+    format_osc8, handle_key_event, render_ui, write_osc9_notice, ActiveModal, ActiveTab,
+    ActivityItem, AlertSeverity, AppState, ColorSupport, CoreEvent, DecisionMatrixView,
+    EvidenceCardView, FactoryAlert, FlowRow, HddViewState, ProgressView, ProviderQuotaView,
+    StepView, TerminalCapabilities, TurnMetrics, UiAction,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{backend::TestBackend, Terminal};
@@ -268,4 +269,127 @@ fn copilot_composer_queue_steering_pause_hdd_matrix_and_tdd_badges() {
         },
     });
     assert_eq!(state.autonomous.flows[0].progress_pct, 50);
+}
+
+#[test]
+fn autonomous_panel_shows_evidence_card_alerts_navigation_and_sanitizes_osc() {
+    let mut state = AppState::default();
+    state.switch_tab(ActiveTab::Autonomous);
+    state.apply_core_event(CoreEvent::StageCountsUpdated([1, 2, 1, 1, 3]));
+    state.apply_core_event(CoreEvent::FlowUpdate(FlowRow {
+        id: "ORD-1".into(),
+        worker: "impl-1".into(),
+        stage: "Decision".into(),
+        progress_pct: 100,
+        ctx_pct: 28,
+        alert: Some("input_required".into()),
+    }));
+    state.apply_core_event(CoreEvent::FlowUpdate(FlowRow {
+        id: "ORD-2".into(),
+        worker: "impl-2".into(),
+        stage: "Dev".into(),
+        progress_pct: 40,
+        ctx_pct: 19,
+        alert: None,
+    }));
+    state.apply_core_event(CoreEvent::EvidenceCardUpdated {
+        flow_id: "ORD-1".into(),
+        card: EvidenceCardView {
+            order_id: "ORD-1".into(),
+            head_sha_short: "a1b2c3d".into(),
+            files_changed: 3,
+            lines_added: 45,
+            lines_removed: 12,
+            risk_zone: "auth".into(),
+            e2e_passed: true,
+            invariants_passed: true,
+            holdout_passed: Some(true),
+            mutation_survived: Some(0),
+            cross_model_verdict: "approved".into(),
+            trace_paths: vec!["traces/ord-1.jsonl".into()],
+            protected_zones: vec!["src/auth/jwt.rs".into()],
+        },
+    });
+    state.apply_core_event(CoreEvent::AlertRaised(FactoryAlert {
+        flow_id: "ORD-1".into(),
+        task_id: Some("task-1".into()),
+        kind: "input_required".into(),
+        severity: AlertSeverity::Critical,
+        message: "confirmar cambio en auth".into(),
+    }));
+    state.apply_core_event(CoreEvent::AgentActivity(ActivityItem {
+        worker: "impl-1".into(),
+        kind: "edit".into(),
+        summary: "src/auth/jwt.rs".into(),
+    }));
+
+    let view_80 = render_to_string(&state, 80, 24);
+    assert!(view_80.contains("Plan:1 | Dev:2 | Verify:1 | Decision:1 | Merged:3"));
+    assert!(view_80.contains("[ALERTA input_required] ORD-1"));
+    assert!(view_80.contains("Tarjeta de Evidencia"));
+    assert!(view_80.contains("ORD-1 @a1b2c3d (+45/-12"));
+
+    let view_140 = render_to_string(&state, 140, 40);
+    assert!(view_140.contains("Hold:OK Mut:0 | ZP:1"));
+
+    // Abrir modal de detalle de evidencia (d), decidir (a), navegar Down, drill-down (Enter).
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE)
+        ),
+        Some(UiAction::OpenModal(ActiveModal::EvidenceDetail))
+    );
+    let ev_modal = render_to_string(&state, 80, 24);
+    assert!(ev_modal.contains("Detalle de Evidencia (d)"));
+    assert!(ev_modal.contains("src/auth/jwt.rs"));
+    handle_key_event(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE)
+        ),
+        Some(UiAction::DecideFlow {
+            flow_id: "ORD-1".into(),
+            approve: true,
+        })
+    );
+    assert_eq!(
+        handle_key_event(&mut state, KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+        Some(UiAction::SelectFlow(1))
+    );
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)
+        ),
+        Some(UiAction::DrillDownFlow("ORD-2".into()))
+    );
+
+    // Shift+S solicita ToggleAutoLand sin mutar estado localmente sin Pre-Flight.
+    let prev_auto = state.autonomous.auto_land;
+    assert_eq!(
+        handle_key_event(
+            &mut state,
+            KeyEvent::new(KeyCode::Char('S'), KeyModifiers::SHIFT)
+        ),
+        Some(UiAction::ToggleAutoLand)
+    );
+    assert_eq!(state.autonomous.auto_land, prev_auto);
+
+    // Saneado anti-escape-injection en OSC 8 y OSC 9.
+    let caps = TerminalCapabilities {
+        color: ColorSupport::TrueColor,
+        dec_2026: true,
+        osc_links: true,
+    };
+    let osc8 = format_osc8("file:///tmp/a\x1b]52;evil", "lbl\x07\n", caps);
+    assert!(!osc8.contains("\x1b]52;"));
+    assert!(!osc8.contains('\n'));
+    assert!(!osc8.contains('\x07'));
+    let mut buf = Vec::new();
+    write_osc9_notice(&mut buf, "alerta\x1b[31m\x07").expect("osc9");
+    let osc9_str = String::from_utf8(buf).expect("utf8");
+    assert!(!osc9_str.contains("\x1b[31m"));
 }
