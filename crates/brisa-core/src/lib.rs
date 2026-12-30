@@ -3,7 +3,9 @@
 pub mod context;
 pub mod design;
 pub mod events;
+pub mod factory;
 pub mod feedback;
+pub mod isolation;
 pub mod platform;
 pub mod progress;
 pub mod security;
