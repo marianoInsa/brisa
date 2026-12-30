@@ -38,6 +38,6 @@
 
 ## Gate de Salida Verificable
 
-- [ ] `KB-001` a `KB-009` en columna `Hecho`.
-- [ ] `ADR-001` a `ADR-008` en estado `Aprobado`.
-- [ ] Decisiones `DP-*` marcadas como `Pre-Gate Arquitectónico` cerradas.
+- [x] `KB-001` a `KB-009` en columna `Hecho`.
+- [x] `ADR-001` a `ADR-008` en estado `Aprobado`.
+- [x] Decisiones `DP-*` marcadas como `Pre-Gate Arquitectónico` cerradas.

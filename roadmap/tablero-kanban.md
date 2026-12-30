@@ -1,7 +1,7 @@
 # Tablero Kanban Maestro — Brisa
 
 > Reglas de flujo, límites WIP y políticas DoR/DoD en [kanban-operativo.md](kanban-operativo.md).  
-> **Gate Arquitectónico activo**: ninguna tarjeta de `Fase 1+` puede pasar a `En Progreso` hasta cerrar `KB-001`..`KB-008` (`SPIKE-01..07` + `ADR-001..008`).
+> **Gate Arquitectónico superado (2026-12-29)**: `ADR-001`..`ADR-008` aprobados y PoCs verificadas. Implementación habilitada.
 
 ---
 
@@ -9,20 +9,23 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 1 | 4 | Disponible (`KB-008`; Fase 1 bloqueada por Gate Arquitectónico) |
+| **Ready / Refinado** | 4 | 4 | Lleno (`KB-010`, `KB-011`, `KB-012`, `KB-013`) |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
-| **En Progreso** | 0 | 2 | Disponible (bloqueado hasta Gate Arquitectónico para Fase 1+) |
+| **En Progreso** | 0 | 2 | Disponible |
 | **En Revisión / QA** | 0 | 2 | Disponible |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
-| **Hecho (Done)** | 8 | — | `KB-001`..`KB-007`, `KB-009` |
+| **Hecho (Done)** | 9 | — | `KB-001`..`KB-009` |
 
 ---
 
-## Ready / Refinado (WIP: 1/4)
+## Ready / Refinado (WIP: 4/4)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-008** | Aprobación formal de `ADR-001..008` y presupuestos base en CI | Fase 0 | `Operación / QA` | [Fase 0](fases/fase-00-descubrimiento-y-spikes.md) |
+| **KB-010** | Scaffolding workspace Rust, CI (`test`/`clippy`/`fmt`) y gates de presupuesto (`OPT-001..004`) | Fase 1 | `Presupuesto / Rendimiento` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| **KB-011** | Capa multi-proveedor LLM, HTTP/TLS persistente, SSE streaming y catálogo de prompt caching | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| **KB-012** | Núcleo mínimo de herramientas, concurrencia paralela de lecturas y modo `--plain`/one-shot | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
+| **KB-013** | Sesiones persistentes *append-only* (`resume`/`fork`/`handoff`), crash recovery y `usage.jsonl` | Fase 1 | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 
 ---
 
@@ -30,7 +33,7 @@
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| — | *(Vacío — listo para iniciar verificación empírica de `KB-008`)* | — | — | — |
+| — | *(Vacío)* | — | — | — |
 
 ---
 
@@ -62,31 +65,23 @@
 
 | ID | Título | Fase | Fecha Cierre | Referencia |
 |---|---|---|---|---|
-| **KB-001** | Ejecutar `SPIKE-01`: Arquitectura Rust, workspace y presupuestos CI *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-01](spikes/SPIKE-01-arquitectura-rust-y-presupuestos.md) |
-| **KB-002** | Ejecutar `SPIKE-02`: Protocolo LLM multi-proveedor, caching y tokens *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-02](spikes/SPIKE-02-protocolo-llm-multiproveedor-y-eficiencia-tokens.md) |
-| **KB-003** | Ejecutar `SPIKE-03`: TUI reactiva, colaboración en vivo y Panel Autónomo *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-03](spikes/SPIKE-03-tui-terminal-colaboracion-en-vivo-y-panel.md) |
-| **KB-004** | Ejecutar `SPIKE-04`: Feedback determinista, watchers nativos, sesiones y `/undo` *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-04](spikes/SPIKE-04-feedback-determinista-watchers-y-undo.md) |
-| **KB-005** | Ejecutar `SPIKE-05`: Motor de aprendizaje proactivo y gestión de habilidades *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-05](spikes/SPIKE-05-motor-aprendizaje-proactivo-y-habilidades.md) |
-| **KB-006** | Ejecutar `SPIKE-06`: Protocolo A2A, coordinación multi-agente y seguridad *(PoC empírica pendiente de `rustup` antes de `KB-008`)* | Fase 0 | `2026-12-29` | [SPIKE-06](spikes/SPIKE-06-protocolo-a2a-coordinacion-multiagente-y-seguridad.md) |
+| **KB-001** | Ejecutar `SPIKE-01`: Arquitectura Rust, workspace y presupuestos CI *(PoC Linux verificada; Windows CI en `KB-010`)* | Fase 0 | `2026-12-29` | [SPIKE-01](spikes/SPIKE-01-arquitectura-rust-y-presupuestos.md) |
+| **KB-002** | Ejecutar `SPIKE-02`: Protocolo LLM multi-proveedor, caching y tokens *(PoC Linux verificada)* | Fase 0 | `2026-12-29` | [SPIKE-02](spikes/SPIKE-02-protocolo-llm-multiproveedor-y-eficiencia-tokens.md) |
+| **KB-003** | Ejecutar `SPIKE-03`: TUI reactiva, colaboración en vivo y Panel Autónomo *(PoC Linux verificada; ConPTY en `KB-010`)* | Fase 0 | `2026-12-29` | [SPIKE-03](spikes/SPIKE-03-tui-terminal-colaboracion-en-vivo-y-panel.md) |
+| **KB-004** | Ejecutar `SPIKE-04`: Feedback determinista, watchers nativos, sesiones y `/undo` *(PoC Linux verificada; Windows CI en `KB-010`)* | Fase 0 | `2026-12-29` | [SPIKE-04](spikes/SPIKE-04-feedback-determinista-watchers-y-undo.md) |
+| **KB-005** | Ejecutar `SPIKE-05`: Motor de aprendizaje proactivo y gestión de habilidades *(PoC verificada)* | Fase 0 | `2026-12-29` | [SPIKE-05](spikes/SPIKE-05-motor-aprendizaje-proactivo-y-habilidades.md) |
+| **KB-006** | Ejecutar `SPIKE-06`: Protocolo A2A, coordinación multi-agente y seguridad *(PoC Linux verificada; Named Pipes en `KB-010`)* | Fase 0 | `2026-12-29` | [SPIKE-06](spikes/SPIKE-06-protocolo-a2a-coordinacion-multiagente-y-seguridad.md) |
 | **KB-007** | Ejecutar `SPIKE-07`: Prototipo UX terminal y cierre de `DP-001..016` | Fase 0 | `2026-12-29` | [SPIKE-07](spikes/SPIKE-07-prototipo-ux-terminal-y-cierre-dp.md) |
+| **KB-008** | Aprobación formal de `ADR-001..008` y presupuestos base en CI | Fase 0 | `2026-12-29` | [adrs/README.md](adrs/README.md) |
 | **KB-009** | Definir política de privacidad local, permisos y contrato de sesiones/habilidades | Fase 0 | `2026-12-29` | [PRIVACIDAD_Y_CONTRATO_DATOS.md](../docs/PRIVACIDAD_Y_CONTRATO_DATOS.md) |
 
 ---
 
 ## Backlog Priorizado por Fase
 
-### Fase 0 — Descubrimiento y Spikes (Pendiente de Refinado)
-| ID | Título | Clase | Referencia |
-|---|---|---|---|
-| — | *(Todas las tarjetas de Fase 0 en `Ready`, `En Investigación` o `Hecho`)* | — | — |
-
 ### Fase 1 — Fundaciones Rust, Multi-Proveedor y Núcleo del Harness
 | ID | Título | Clase | Referencia |
 |---|---|---|---|
-| **KB-010** | Scaffolding workspace Rust, CI (`test`/`clippy`/`fmt`) y gates de presupuesto (`OPT-001..004`) | `Presupuesto / Rendimiento` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
-| **KB-011** | Capa multi-proveedor LLM, HTTP/TLS persistente, SSE streaming y catálogo de prompt caching | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
-| **KB-012** | Núcleo mínimo de herramientas, concurrencia paralela de lecturas y modo `--plain`/one-shot | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
-| **KB-013** | Sesiones persistentes *append-only* (`resume`/`fork`/`handoff`), crash recovery y `usage.jsonl` | `Feature P0` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 | **KB-014** | Motor de seguridad base: modos de aprobación, aislamiento de API keys y anti-injection | `Seguridad / Privacidad` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
 
 ### Fase 2 — Colaboración en Vivo (Modo Copiloto) y Optimización de Tokens
