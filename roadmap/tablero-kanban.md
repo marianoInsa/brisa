@@ -9,21 +9,20 @@
 
 | Columna | WIP Actual | WIP Máximo | Estado |
 |---|---:|---:|---|
-| **Ready / Refinado** | 2 | 4 | `KB-045`, `KB-023` |
+| **Ready / Refinado** | 1 | 4 | `KB-024` |
 | **En Investigación (Spikes)** | 0 | 2 | Disponible |
 | **En Progreso** | 0 | 2 | Disponible |
-| **En Revisión / QA** | 2 | 2 | `KB-022`, `KB-040` (Ola 3B) |
+| **En Revisión / QA** | 2 | 2 | `KB-045`, `KB-023` (Ola 3C) |
 | **Bloqueado** | 0 | Alerta >48h | Limpio |
-| **Hecho (Done)** | 26 | — | `KB-001`..`KB-021`, `KB-039`, `KB-042`..`KB-044`, `KB-046` |
+| **Hecho (Done)** | 28 | — | `KB-001`..`KB-022`, `KB-039`, `KB-040`, `KB-042`..`KB-044`, `KB-046` |
 
 ---
 
-## Ready / Refinado (WIP: 2/4)
+## Ready / Refinado (WIP: 1/4)
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-045** | TDD Asimétrico *Two-Room* (Holdout privado en `<brisa_data_dir>`) y *Mutation-Lite* diff-scoped en Fábrica Autónoma | Fase 3 | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
-| **KB-023** | Panel de Control Visual TUI (Modo Autónomo): flujos, progreso, alertas y `input_required` A2A | Fase 3 | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| **KB-024** | Continuidad bidireccional Panel Autónomo ↔ Modo Copiloto (*drill-down*, `/dispatch` y retorno sin pérdida) | Fase 3 | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 
 ---
 
@@ -47,8 +46,8 @@
 
 | ID | Título | Fase | Clase | Referencia |
 |---|---|---|---|---|
-| **KB-022** | Orquestador multi-agente concurrente vía A2A con roles de fábrica, admisión pre-escritura y límites anti-bucles | Fase 3 | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
-| **KB-040** | Fábrica Autónoma *Verification-First*: Coordinador no codificador (`mise`/`orders`), sin verificación no hay merge, Zonas Protegidas y *Pre-Flight* `auto-land` | Fase 3 | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| **KB-045** | TDD Asimétrico *Two-Room* (Holdout privado en `<brisa_data_dir>`) y *Mutation-Lite* diff-scoped en Fábrica Autónoma | Fase 3 | `Seguridad / Privacidad` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| **KB-023** | Panel de Control Visual TUI (Modo Autónomo): flujos, progreso, alertas y `input_required` A2A | Fase 3 | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 
 ---
 
@@ -85,6 +84,8 @@
 | **KB-019** | Snapshots locales no intrusivos para `/undo`, `/redo` y `/restore` sin modificar `.git` | Fase 2 | `2026-12-30` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 | **KB-020** | Núcleo de protocolo A2A: esquema *Agent Card*, codecs JSON-RPC 2.0 y transporte HTTP/SSE ligero | Fase 3 | `2026-12-30` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-021** | Cliente y Servidor A2A embebidos: delegación `SendMessage`, streaming `Task` y `artifacts` | Fase 3 | `2026-12-30` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| **KB-022** | Orquestador multi-agente concurrente vía A2A con roles de fábrica, admisión pre-escritura y límites anti-bucles | Fase 3 | `2026-12-30` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| **KB-040** | Fábrica Autónoma *Verification-First*: Coordinador no codificador (`mise`/`orders`), sin verificación no hay merge, Zonas Protegidas y *Pre-Flight* `auto-land` | Fase 3 | `2026-12-30` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
 | **KB-039** | Motor HDD en Modo Copiloto: máquina de 10 estados, bloqueo pre-`DEV`, Matriz de Decisión (`Alt+M`), Crítico Adversarial y pipelining (`<= 2`) | Fase 2 | `2026-12-30` | [Fase 2](fases/fase-02-copiloto-en-vivo-y-optimizacion-tokens.md) |
 | **KB-042** | Ejecutar `SPIKE-08` (PoC empírica) y borrador `ADR-011`: Motor TDD estricto anti-trampa | Fase 1 | `2026-12-30` | [SPIKE-08](spikes/SPIKE-08-motor-tdd-estricto-anti-trampa.md) |
 | **KB-043** | Núcleo `brisa-core::tdd`: Typestate, bloqueo archivo/`#[cfg(test)]`, CAS `O_NOFOLLOW`, `run_tests` anti-spoofing y trampolín safe Landlock | Fase 1 | `2026-12-30` | [Fase 1](fases/fase-01-fundaciones-rust-y-nucleo-harness.md) |
@@ -108,7 +109,7 @@
 ### Fase 3 — Panel Autónomo Visual y Protocolo A2A
 | ID | Título | Clase | Referencia |
 |---|---|---|---|
-| **KB-024** | Continuidad bidireccional Panel Autónomo ↔ Modo Copiloto (*drill-down*, `/dispatch` y retorno sin pérdida) | `Feature P0` | [Fase 3](fases/fase-03-panel-autonomo-y-protocolo-a2a.md) |
+| — | *(Todas las tarjetas de Fase 3 en Ready, En Progreso, En Revisión o Hecho)* | — | — |
 
 ### Fase 4 — Motor de Aprendizaje Proactivo y Habilidades
 | ID | Título | Clase | Referencia |
